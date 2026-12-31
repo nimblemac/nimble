@@ -23,8 +23,8 @@ struct UpdateCard: View {
                 }
             }
             .padding(28).frame(width: 440, alignment: .leading)
-            .background(.white, in: .rect(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Brand.line))
+            .background(.white, in: .rect(cornerRadius: 30, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 30, style: .continuous).strokeBorder(Brand.line))
             .shadow(color: .black.opacity(0.25), radius: 30, y: 12)
         }
         .accessibilityElement(children: .contain).accessibilityAddTraits(.isModal)

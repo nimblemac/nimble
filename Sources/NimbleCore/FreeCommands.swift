@@ -1,4 +1,4 @@
-/// The commands everyone gets before an account, a card or an AI. Only ones that worked are counted.
+/// The commands everyone gets with an account, before a card or an AI. Only ones that worked are counted.
 public struct FreeCommands: Equatable, Sendable {
     public static let limit = 10
     public let used: Int

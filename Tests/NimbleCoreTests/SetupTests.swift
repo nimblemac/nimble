@@ -1,20 +1,32 @@
 import Testing
 @testable import NimbleCore
 
-@Test func peopleTryItBeforeTheyMakeAnAccount() {
+@Test func theAccountComesFirstAndTheCardComesAfterTheFreeCommands() {
     var facts = SetupStep.Facts(), seen: [SetupStep] = []
     let actions: [(inout SetupStep.Facts) -> Void] = [
-        { $0.hasGoal = true }, { $0.hasSource = true }, { $0.hasTextSize = true }, { $0.canHear = true }, { $0.hasTried = true }, { $0.canClick = true },
-        { $0.hasUsedFree = true }, { $0.hasAccount = true }, { $0.hasPlan = true }, { $0.hasAI = true }, { $0.canSee = true }, { $0.hasFinished = true },
+        { $0.hasGoal = true }, { $0.hasSource = true }, { $0.hasTextSize = true }, { $0.hasAccount = true }, { $0.canHear = true }, { $0.hasTried = true }, { $0.canClick = true },
+        { $0.hasUsedFree = true }, { $0.hasPlan = true }, { $0.hasAI = true }, { $0.canSee = true }, { $0.hasFinished = true },
     ]
     for action in actions { seen.append(.next(facts)); action(&facts) }
-    #expect(seen == [.welcome, .source, .textSize, .microphone, .practice, .control, .tryOut, .offer, .plan, .connect, .pictures, .ready])
+    #expect(seen == [.welcome, .source, .textSize, .signUp, .microphone, .practice, .control, .done, .plan, .connect, .pictures, .ready])
     #expect(SetupStep.next(facts) == .done)
 }
 
-@Test func loggingInSkipsTheIntroduction() {
+@Test func aNewAccountNeverSeesTheCardBeforeTheFreeCommands() {
+    for tried in [true, false] {
+        for hears in [true, false] {
+            for clicks in [true, false] {
+                var facts = SetupStep.Facts()
+                facts.hasAccount = true; facts.hasTried = tried; facts.canHear = hears; facts.canClick = clicks
+                #expect(SetupStep.next(facts) != .plan)
+            }
+        }
+    }
+}
+
+@Test func someoneWithAPlanOnANewMacSkipsThePractice() {
     var facts = SetupStep.Facts()
-    facts.hasAccount = true
+    facts.hasAccount = true; facts.hasPlan = true
     #expect(SetupStep.next(facts) == .microphone)
     facts.canHear = true
     #expect(SetupStep.next(facts) == .control)
@@ -23,15 +35,15 @@ import Testing
 @Test func someoneWhoLoggedOutIsNotIntroducedAgain() {
     var facts = SetupStep.Facts()
     facts.hasTried = true
-    facts.hasFinished = true
     #expect(SetupStep.next(facts) == .signUp)
 }
 
 @Test func progressOnlyMovesForward() {
-    let steps: [SetupStep] = [.goal, .source, .textSize, .microphone, .practice, .control, .tryOut, .offer, .signUp, .plan, .connect, .pictures, .ready]
-    let values = steps.compactMap(\.progress)
-    #expect(values == values.sorted() && values.count == steps.count && values.last == 1)
-    #expect(SetupStep.welcome.progress == nil && SetupStep.done.progress == nil)
+    for part in [[SetupStep.goal, .source, .textSize, .signUp, .microphone, .practice, .control], [.connect, .pictures, .ready]] {
+        let values = part.compactMap(\.progress)
+        #expect(values == values.sorted() && values.count == part.count && values.last == 1)
+    }
+    #expect([SetupStep.welcome, .plan, .done].allSatisfy { $0.progress == nil })
 }
 
 @Test func everyExampleIsShortEnoughToSay() {

@@ -1,6 +1,6 @@
-/// The order of getting started: a few quick questions, then 10 free commands, then the plan and the account. One small thing per screen.
+/// The order of getting started: a few quick questions, an account, then 10 free commands. The plan and the AI come after those.
 public enum SetupStep: Equatable, Sendable {
-    case welcome, goal, source, textSize, microphone, practice, control, tryOut, offer, signUp, plan, connect, pictures, ready, done
+    case welcome, goal, source, textSize, signUp, microphone, practice, control, plan, connect, pictures, ready, done
 
     public struct Facts: Sendable {
         public var hasGoal = false, hasSource = false, hasTextSize = false, hasTried = false, hasUsedFree = false
@@ -15,31 +15,33 @@ public enum SetupStep: Equatable, Sendable {
     }
 
     private static func beforeAccount(_ facts: Facts) -> SetupStep {
-        if facts.hasFinished { return .signUp } // They know Nimble already and only logged out.
-        if !facts.hasTried {
-            if !facts.hasGoal { return .welcome }
-            if !facts.hasSource { return .source }
-            if !facts.hasTextSize { return .textSize }
-            return facts.canHear ? .practice : .microphone
-        }
-        if facts.hasUsedFree { return .offer }
-        if !facts.canHear { return .microphone }
-        return facts.canClick ? .tryOut : .control
+        if facts.hasFinished || facts.hasTried { return .signUp } // They know Nimble already and only logged out.
+        if !facts.hasGoal { return .welcome }
+        if !facts.hasSource { return .source }
+        return facts.hasTextSize ? .signUp : .textSize
     }
 
     private static func afterAccount(_ facts: Facts) -> SetupStep {
         if !facts.canHear { return .microphone }
+        if !facts.hasTried && !facts.hasPlan { return .practice }
         if !facts.canClick { return .control }
-        if !facts.hasPlan { return .plan }
+        if !facts.hasPlan { return facts.hasUsedFree ? .plan : .done } // Home first. The card only after the free commands.
         if !facts.hasAI { return .connect }
         if !facts.canSee { return .pictures } // Only the AI ever needs pictures.
         return facts.hasFinished ? .done : .ready
     }
 
-    private static let order: [SetupStep] = [.goal, .source, .textSize, .microphone, .practice, .control, .tryOut, .offer, .signUp, .plan, .connect, .pictures, .ready]
+    /// The line at the top fills up twice: once on the way to the free commands, once after the plan has started.
+    private static let toHome: [SetupStep] = [.goal, .source, .textSize, .signUp, .microphone, .practice, .control]
+    private static let afterPlan: [SetupStep] = [.connect, .pictures, .ready]
 
     /// How far along the line at the top is. Nil hides it.
-    public var progress: Double? { Self.order.firstIndex(of: self).map { Double($0 + 1) / Double(Self.order.count) } }
+    public var progress: Double? {
+        for part in [Self.toHome, Self.afterPlan] {
+            if let place = part.firstIndex(of: self) { return Double(place + 1) / Double(part.count) }
+        }
+        return nil
+    }
 }
 
 /// What someone wants help with first. It only picks which examples they see, and stays on this Mac.

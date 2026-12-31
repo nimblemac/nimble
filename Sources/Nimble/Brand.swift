@@ -1,3 +1,4 @@
+import CoreText
 import SwiftUI
 
 extension Color {
@@ -6,7 +7,7 @@ extension Color {
     }
 }
 
-/// White and green, with the Mac's own typeface. Green marks what matters most on a page, red is only for problems.
+/// White and green, with the same typeface, glass and light as the website. Green marks what matters most on a page, red is only for problems.
 @MainActor
 enum Brand {
     static let window = Color.white
@@ -17,6 +18,8 @@ enum Brand {
     static let accent = Color(hex: 0x1F6B58)
     /// The same green, bright enough to read on the black notch.
     static let bright = Color(hex: 0x7FD6BF)
+    /// The light behind the glass.
+    static let mint = Color(hex: 0x68CCAC)
     static let problem = Color(hex: 0xB3341F)
     static let shade = Color(hex: 0x14332B)
     static let line = shade.opacity(0.14)
@@ -25,15 +28,22 @@ enum Brand {
 
     private static let larger = 1.22
 
-    // Three sizes, so it is always clear what to read first. Bold body text names things.
-    static var title: Font { font(28, weight: 640) }
+    // One headline on the home page, then three sizes, so it is always clear what to read first. Bold body text names things.
+    static var headline: Font { font(44, weight: 480, width: 118) }
+    static var title: Font { font(32, weight: 500, width: 116) }
     static var strong: Font { font(16, weight: 560) }
     static var body: Font { font(16) }
     static var small: Font { font(14) }
 
-    static func font(_ size: Double, weight: Double = 430) -> Font {
-        let look: Font.Weight = weight >= 620 ? .bold : weight >= 540 ? .semibold : weight >= 480 ? .medium : .regular
-        return .system(size: Preferences.shared.isLargeText ? size * larger : size, weight: look)
+    private static let face: CTFontDescriptor? = Bundle.main.url(forResource: "mona-sans", withExtension: "woff2")
+        .flatMap { (CTFontManagerCreateFontDescriptorsFromURL($0 as CFURL) as? [CTFontDescriptor])?.first }
+    private static let weightAxis = 2_003_265_652, widthAxis = 2_003_072_104
+
+    static func font(_ size: Double, weight: Double = 430, width: Double = 106) -> Font {
+        let size = Preferences.shared.isLargeText ? size * larger : size
+        guard let face else { return .system(size: size, weight: weight >= 540 ? .semibold : .regular) }
+        let look = [kCTFontVariationAttribute: [weightAxis: weight, widthAxis: width]] as CFDictionary
+        return Font(CTFontCreateWithFontDescriptor(CTFontDescriptorCreateCopyWithAttributes(face, look), size, nil))
     }
 }
 

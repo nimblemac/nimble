@@ -6,13 +6,14 @@ import Observation
 @MainActor @Observable
 final class AppModel {
     enum Page: Equatable {
-        case welcome, goal, source, textSize, practice, tryOut, offer, signUp, logIn, forgot, code(String, AccountService.CodeKind), newPassword
+        case welcome, goal, source, textSize, practice, signUp, logIn, forgot, code(String, AccountService.CodeKind), newPassword
         case permission(Permission), plan, connect, ready, settings
     }
-    enum Tab: String, CaseIterable { case ideas = "What you can say", ai = "Your AI", voice = "Voice and shortcuts", privacy = "Privacy and safety", plan = "Plan and usage", developer = "Developer" }
+    enum Tab: String, CaseIterable { case home = "Home", ideas = "What you can say", ai = "Your AI", voice = "Voice and shortcuts", privacy = "Privacy and safety", plan = "Plan and usage", developer = "Developer" }
 
     private(set) var page = Page.welcome
-    var tab = Tab.ideas
+    var tab = Tab.home
+    var isMenuOpen = false
     /// Email, password, then the two boxes: one per screen.
     var signUpPart = 0
     private(set) var draftEmail = ""
@@ -60,12 +61,12 @@ final class AppModel {
     /// Why Nimble can't work yet, or nil when it can. Read before every command, so it only looks at saved facts.
     var blocker: String? {
         read()
+        if email.isEmpty { return "Create your account first" }
         if let left = freeLeft {
             if left == 0 { return "Your \(FreeCommands.limit) free commands are used" }
             // Pictures are only for the AI, so they can wait.
             return [Permission.microphone, .control].first { !$0.isAllowed }.map { "Turn on \($0.title) first" }
         }
-        if email.isEmpty { return "Create your account first" }
         if let missing = Permission.firstMissing { return "Turn on \(missing.title) first" }
         switch access {
         case .none: return "Start your free trial first"
@@ -78,7 +79,6 @@ final class AppModel {
     /// How many commands are left before a plan is needed. Nil once there is a plan, or was one.
     var freeLeft: Int? { access == .none ? Preferences.shared.free.left : nil }
     func countFree() { Preferences.shared.free = Preferences.shared.free.afterOne() }
-    func finishFree() { Preferences.shared.hasSkippedFree = true; moveOn() }
 
     private func read() {
         let saved = account.savedPlan(), session = account.savedSession()
@@ -95,7 +95,7 @@ final class AppModel {
         facts.hasSource = Preferences.shared.hasSource
         facts.hasTextSize = Preferences.shared.hasTextSize
         facts.hasTried = Preferences.shared.hasTried
-        facts.hasUsedFree = Preferences.shared.free.isFinished || Preferences.shared.hasSkippedFree
+        facts.hasUsedFree = access != .none || Preferences.shared.free.isFinished
         facts.hasFinished = Preferences.shared.hasFinishedSetup
         facts.hasAccount = !email.isEmpty
         facts.hasPlan = access.isAllowed
@@ -108,11 +108,9 @@ final class AppModel {
         case .goal: return .goal
         case .source: return .source
         case .textSize: return .textSize
-        case .tryOut: return .tryOut
-        case .offer: return .offer
         case .microphone: return .permission(.microphone)
         case .practice: return .practice
-        case .signUp: return Preferences.shared.hasFinishedSetup ? .logIn : .signUp
+        case .signUp: return Preferences.shared.hasFinishedSetup || UserDefaults.standard.string(forKey: "lastPerson") != nil ? .logIn : .signUp
         case .control: return .permission(.control)
         case .pictures: return .permission(.pictures)
         case .plan: return .plan
@@ -127,14 +125,11 @@ final class AppModel {
         case .goal: SetupStep.goal.progress
         case .source: SetupStep.source.progress
         case .textSize: SetupStep.textSize.progress
-        case .tryOut: SetupStep.tryOut.progress
-        case .offer: SetupStep.offer.progress
         case .permission(.microphone): SetupStep.microphone.progress
         case .practice: SetupStep.practice.progress
         case .signUp, .code(_, .signup): SetupStep.signUp.progress
         case .permission(.control): SetupStep.control.progress
         case .permission(.pictures): SetupStep.pictures.progress
-        case .plan where access == .none: SetupStep.plan.progress
         case .connect: SetupStep.connect.progress
         case .ready: SetupStep.ready.progress
         default: nil
@@ -147,12 +142,14 @@ final class AppModel {
     func finishPractice() { Preferences.shared.hasTried = true; moveOn() }
     func finishSetup() { Preferences.shared.hasFinishedSetup = true; moveOn(); onReady() }
 
-    func go(to page: Page) { problem = ""; note = ""; signUpPart = 0; self.page = page }
+    func show(_ tab: Tab) { problem = ""; note = ""; self.tab = tab; isMenuOpen = false }
+    func go(to page: Page) { isMenuOpen = false; problem = ""; note = ""; signUpPart = 0; self.page = page }
 
     func moveOn() {
         read()
         let isSettingUp = page != .settings
         go(to: nextPage())
+        if isSettingUp { tab = .home }
         if isSettingUp && page == .settings { onFinish() }
     }
 

@@ -1,11 +1,22 @@
 import AppKit
 import SwiftUI
 
+/// A pane of clear glass: white and see-through, bright along the top edge, with a soft green shadow under it.
+struct Glass<Outline: InsettableShape>: View {
+    let shape: Outline
+    var isLifted = false
+    var body: some View {
+        shape.fill(.white.opacity(isLifted ? 0.95 : 0.72))
+            .overlay(shape.strokeBorder(LinearGradient(colors: [.white, Brand.shade.opacity(0.16)], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+            .shadow(color: Brand.shade.opacity(isLifted ? 0.18 : 0.11), radius: isLifted ? 18 : 12, y: isLifted ? 8 : 5)
+    }
+}
+
 struct Heading: View {
     let text: String
     init(_ text: String) { self.text = text }
     var body: some View {
-        Text(text).font(Brand.title).foregroundStyle(Brand.text)
+        Text(text).font(Brand.title).tracking(-1).foregroundStyle(Brand.text)
             .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
     }
 }
@@ -40,39 +51,47 @@ struct StepPage<Content: View, Buttons: View>: View {
                     Message(model: model)
                 }
                 .frame(maxWidth: 520, alignment: .leading).frame(maxWidth: .infinity)
-                .padding(.horizontal, 40).padding(.top, 44).padding(.bottom, 28)
+                .padding(.horizontal, 40).padding(.top, 40).padding(.bottom, 24)
             }.scrollBounceBehavior(.basedOnSize)
-            Rectangle().fill(Brand.line).frame(height: 1)
             HStack(spacing: 18) {
                 if let onBack { Button("Back", action: onBack).buttonStyle(.quiet).disabled(model.isBusy) }
                 Spacer()
                 buttons
-            }.padding(.horizontal, 28).padding(.vertical, 18)
+            }.frame(maxWidth: 520).padding(.horizontal, 40).padding(.top, 14).padding(.bottom, 30)
         }
     }
 }
 
-/// A normal Mac button, only bigger, so it is easy to hit.
+/// The website's round button, with a little light on top so it looks like something to press.
 struct Push: ButtonStyle {
     var fill = Brand.accent
     var words = Color.white
-    var height = 42.0
+    var height = 50.0
+    var isGlass = false
     @Environment(\.isEnabled) private var isEnabled
     @State private var isOver = false
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 9, style: .continuous)
         configuration.label.font(Brand.strong).foregroundStyle(words)
-            .padding(.horizontal, 20).frame(minHeight: height)
-            .background(fill, in: shape)
-            .overlay(shape.fill(.black.opacity(configuration.isPressed ? 0.18 : isOver ? 0.08 : 0)))
-            .opacity(isEnabled ? 1 : 0.45).contentShape(shape).onHover { isOver = $0 }
+            .padding(.horizontal, isGlass ? 18 : 28).frame(minHeight: height)
+            .background {
+                if isGlass { Glass(shape: Capsule(), isLifted: isOver) } else {
+                    Capsule().fill(fill)
+                        .overlay(Capsule().fill(LinearGradient(colors: [.white.opacity(0.2), .clear], startPoint: .top, endPoint: .center)))
+                        .overlay(Capsule().strokeBorder(LinearGradient(colors: [.white.opacity(0.45), .clear], startPoint: .top, endPoint: .bottom), lineWidth: 1))
+                        .shadow(color: fill.opacity(isOver ? 0.42 : 0.28), radius: isOver ? 16 : 11, y: isOver ? 8 : 5)
+                }
+            }
+            .overlay(Capsule().fill(.black.opacity(configuration.isPressed ? 0.14 : 0)))
+            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .opacity(isEnabled ? 1 : 0.45).contentShape(.capsule).onHover { isOver = $0 }
+            .animation(.easeOut(duration: 0.15), value: isOver)
     }
 }
 
 extension ButtonStyle where Self == Push {
     @MainActor static var main: Push { Push() }
-    @MainActor static var quiet: Push { Push(fill: Brand.shade.opacity(0.1), words: Brand.text, height: 34) }
+    @MainActor static var quiet: Push { Push(words: Brand.text, height: 36, isGlass: true) }
 }
 
 /// Plain words that act like a link.
@@ -102,11 +121,11 @@ struct Field: View {
             Group {
                 if isSecret { SecureField("", text: $text) } else { TextField("", text: $text) }
             }
-            .textFieldStyle(.plain).font(Brand.body).foregroundStyle(Brand.text)
+            .textFieldStyle(.plain).focusEffectDisabled().font(Brand.body).foregroundStyle(Brand.text)
             .textContentType(kind).autocorrectionDisabled().focused($isFocused).onSubmit(onSubmit)
-            .accessibilityLabel(label).padding(.horizontal, 13).frame(minHeight: 44)
-            .background(.white, in: .rect(cornerRadius: 9, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(isFocused ? Brand.accent : Brand.shade.opacity(0.5), lineWidth: isFocused ? 2 : 1))
+            .accessibilityLabel(label).padding(.horizontal, 20).frame(minHeight: 50)
+            .background(.white, in: .rect(cornerRadius: 22, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(isFocused ? Brand.accent : Brand.shade.opacity(0.5), lineWidth: isFocused ? 2 : 1))
         }
         .contentShape(.rect).onTapGesture { isFocused = true }
         .onAppear { if startsFocused { isFocused = true } }
@@ -122,7 +141,7 @@ struct Choice: View {
     @State private var isOver = false
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         Button(action: action) {
             HStack(spacing: 14) {
                 Image(systemName: isPicked ? "checkmark.circle.fill" : "circle").font(Brand.body).foregroundStyle(isPicked ? Brand.accent : Brand.soft)
@@ -132,8 +151,8 @@ struct Choice: View {
                 }
                 Spacer(minLength: 0)
             }
-            .foregroundStyle(Brand.text).multilineTextAlignment(.leading).padding(.horizontal, 16).frame(minHeight: 54)
-            .background(isPicked ? Brand.accent.opacity(0.1) : isOver ? Brand.shade.opacity(0.09) : Brand.card, in: shape)
+            .foregroundStyle(Brand.text).multilineTextAlignment(.leading).padding(.horizontal, 18).padding(.vertical, 8).frame(minHeight: 58)
+            .background(Glass(shape: shape, isLifted: isPicked || isOver))
             .overlay(shape.strokeBorder(isPicked ? Brand.accent : .clear, lineWidth: 2)).contentShape(shape)
         }
         .buttonStyle(.plain).onHover { isOver = $0 }
@@ -141,20 +160,20 @@ struct Choice: View {
     }
 }
 
-/// Rows in one gray card, like System Settings.
+/// Rows on one pane of glass.
 struct Card<Content: View>: View {
     @ViewBuilder let content: Content
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Group(subviews: content) { rows in
                 ForEach(rows) { row in
-                    if row.id != rows.first?.id { Rectangle().fill(Brand.line).frame(height: 1).padding(.leading, 16) }
+                    if row.id != rows.first?.id { Rectangle().fill(Brand.line).frame(height: 1).padding(.horizontal, 22) }
                     row
                 }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Brand.card, in: .rect(cornerRadius: 11, style: .continuous))
+        .background(Glass(shape: RoundedRectangle(cornerRadius: 24, style: .continuous)))
     }
 }
 
@@ -173,7 +192,7 @@ struct Row<Control: View>: View {
                 if !detail.isEmpty { Text(detail).font(Brand.small).foregroundStyle(Brand.soft).fixedSize(horizontal: false, vertical: true) }
             }.frame(maxWidth: .infinity, alignment: .leading)
             control
-        }.padding(.horizontal, 16).padding(.vertical, 13)
+        }.padding(.horizontal, 22).padding(.vertical, 16)
     }
 }
 

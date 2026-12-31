@@ -35,42 +35,34 @@ struct TrialTimeline: View {
     }
 }
 
-/// Seen twice: as an offer after the free commands, then again to add the card once there is an account.
+/// Shown once the free commands are used, or when someone wants to start early.
 struct PlanStep: View {
     @Bindable var model: AppModel
-    private var isOffer: Bool { model.page == .offer }
+    private var canGoBack: Bool { (model.freeLeft ?? 0) > 0 }
 
     var body: some View {
-        StepPage(title: title, detail: detail, model: model) {
+        StepPage(title: title, detail: detail, model: model, onBack: canGoBack ? { model.cancel(); model.moveOn() } : nil) {
             if model.access == .none { TrialTimeline(offer: model.offer) }
             if model.access != .unchecked {
-                VStack(spacing: 10) {
+                HStack(spacing: 12) {
                     ForEach(PlanOffer.personal, id: \.self) { item in
-                        Choice(title: [item.title, item.badge].compactMap { $0 }.joined(separator: " · "), detail: item == .yearly ? "\(item.charged), which is \(item.perMonth)" : item.charged,
-                               isPicked: model.offer == item) { model.offer = item }
+                        Choice(title: item.title, detail: item == .yearly ? "\(item.charged)\n\(item.badge ?? "")" : "\(item.charged)\n", isPicked: model.offer == item) { model.offer = item }
                     }
                 }.disabled(model.isBusy || model.isWaitingForCard)
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Renews until you cancel. Cancel anytime under Plan and usage.").foregroundStyle(Brand.soft).fixedSize(horizontal: false, vertical: true)
-                    HStack(spacing: 18) {
-                        Link("Terms") { model.openPage("terms.html") }
-                        Link("For companies") { model.openPage("companies/") }
-                    }
+                HStack(spacing: 6) {
+                    Text("Renews until you cancel. Cancel anytime.").foregroundStyle(Brand.soft)
+                    Link("Terms") { model.openPage("terms.html") }
                 }.font(Brand.small)
             }
             if model.isWaitingForCard { Text("Finish in your browser. Nimble continues by itself.") }
         } buttons: {
-            if isOffer { Link("I have an account") { model.go(to: .logIn) } } else { Link("Log out") { model.cancel(); model.logOut() } }
+            if !canGoBack { Link("Log out") { model.cancel(); model.logOut() } }
             NextButton(title: button, model: model, action: go)
         }
     }
 
-    private func go() {
-        if isOffer { return model.go(to: .signUp) }
-        if model.access == .unchecked { model.checkPlan() } else { model.startTrial() }
-    }
+    private func go() { if model.access == .unchecked { model.checkPlan() } else { model.startTrial() } }
     private var button: String {
-        if isOffer { return "Start my free week" }
         switch model.access {
         case .unchecked: return "Check again"
         case _ where model.isWaitingForCard: return "Open the page again"
@@ -79,20 +71,19 @@ struct PlanStep: View {
         }
     }
     private var title: String {
-        if isOffer { return "Keep going, free for 7 days" }
         switch model.access {
         case .unchecked: return "Let’s check your plan"
         case .ended: return "Your plan has ended"
-        default: return "Add your card"
+        default: return "Keep going, free for 7 days"
         }
     }
     private var detail: String {
-        if isOffer { return "Use Nimble as much as you like, and connect your AI for bigger requests." }
         switch model.access {
         case .unchecked: return "Nimble needs to go online for a moment."
         case .ended: return "Choose a plan to keep going. Cancel anytime."
-        default: return model.plan?.isTeamFull == true ? "Your company’s team plan is full. Ask whoever pays for it, or choose your own."
-            : "You pay $0 today. Your card goes on Stripe’s secure page."
+        default:
+            if model.plan?.isTeamFull == true { return "Your company’s team plan is full. Ask whoever pays for it, or choose your own." }
+            return (canGoBack ? "" : "Your \(FreeCommands.limit) free commands are used. ") + "You pay $0 today, on Stripe’s secure page."
         }
     }
 }

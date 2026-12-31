@@ -30,8 +30,6 @@ final class Preferences {
     var hasFinishedSetup: Bool { didSet { store.set(hasFinishedSetup, forKey: "hasFinishedSetup") } }
     /// Free commands used before there is a plan.
     var free: FreeCommands { didSet { store.set(free.used, forKey: "freeUsed") } }
-    /// They moved on before using all of them.
-    var hasSkippedFree: Bool { didSet { store.set(hasSkippedFree, forKey: "skippedFree") } }
     var isLargeText: Bool { didSet { store.set(isLargeText, forKey: "largeText"); hasTextSize = true } }
     private(set) var hasTextSize: Bool
     private(set) var hasSource: Bool
@@ -49,7 +47,6 @@ final class Preferences {
         hasTried = store.bool(forKey: "hasTried")
         hasFinishedSetup = store.bool(forKey: "hasFinishedSetup")
         free = FreeCommands(used: store.integer(forKey: "freeUsed"))
-        hasSkippedFree = store.bool(forKey: "skippedFree")
         isLargeText = store.bool(forKey: "largeText")
         hasTextSize = store.object(forKey: "largeText") != nil
         heardFrom = store.string(forKey: "heardFrom").flatMap(HeardFrom.init)

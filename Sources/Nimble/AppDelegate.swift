@@ -80,10 +80,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func makeWindow(_ view: MainView) -> NSWindow {
-        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 860, height: 680),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 900, height: 720),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
         window.title = "Nimble"
         window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden // The bar inside already says it.
         window.appearance = NSAppearance(named: .aqua)
         window.backgroundColor = NSColor(Brand.window)
         window.isReleasedWhenClosed = false
@@ -125,7 +126,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
 
     private func appMenu() -> NSMenu {
         let menu = NSMenu(title: "Nimble")
-        menu.addItem(withTitle: "Settings…", action: #selector(openWindow), keyEquivalent: ",").target = self
+        menu.addItem(withTitle: "Open Nimble", action: #selector(openWindow), keyEquivalent: ",").target = self
         menu.addItem(withTitle: "Show or Hide Bar", action: #selector(toggleBar), keyEquivalent: "").target = self
         menu.addItem(.separator())
         menu.addItem(withTitle: "Quit Nimble", action: #selector(NSApplication.terminate), keyEquivalent: "q")

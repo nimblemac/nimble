@@ -1,40 +1,34 @@
 import NimbleCore
 import SwiftUI
 
+/// One page at a time. The menu in the bar moves between them.
 struct SettingsView: View {
     @Bindable var model: AppModel
     let controller: Controller
 
     var body: some View {
-        HStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 3) {
-                ForEach(AppModel.Tab.allCases, id: \.self) { tab in
-                    Button { model.tab = tab; model.problem = ""; model.note = "" } label: {
-                        HStack(spacing: 9) { Image(systemName: tab.icon).frame(width: 22).accessibilityHidden(true); Text(tab.rawValue) }.font(model.tab == tab ? Brand.strong : Brand.body)
-                            .foregroundStyle(model.tab == tab ? Brand.accent : Brand.text).padding(.horizontal, 10)
-                            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
-                            .background(model.tab == tab ? Brand.accent.opacity(0.13) : .clear, in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect)
-                    }.buttonStyle(.plain).accessibilityAddTraits(model.tab == tab ? .isSelected : [])
-                }
-                Spacer()
+        if model.tab == .home { HomePage(model: model, controller: controller) } else {
+            ZStack(alignment: .top) {
+                Glow()
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 26) {
+                        Heading(model.tab.rawValue)
+                        page
+                        Message(model: model)
+                    }
+                    .frame(maxWidth: 620, alignment: .leading).frame(maxWidth: .infinity).padding(.horizontal, 40).padding(.top, 26).padding(.bottom, 44)
+                }.id(model.tab).padding(.top, TopBar.height)
             }
-            .padding(12).frame(width: 236).background(Brand.side)
-            Rectangle().fill(Brand.line).frame(width: 1)
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    Heading(model.tab.rawValue)
-                    page
-                    Message(model: model)
-                }
-                .frame(maxWidth: 640, alignment: .leading).frame(maxWidth: .infinity).padding(28)
-            }.id(model.tab)
         }
     }
 
     @ViewBuilder private var page: some View {
         switch model.tab {
-        case .ideas: IdeasPage()
-        case .ai: AIPage(model: model)
+        case .home: EmptyView()
+        case .ideas:
+            Detail("Everything here runs on your Mac at once. Only the last card uses your AI.")
+            IdeaList()
+        case .ai: if model.freeLeft == nil { AIPage(model: model) } else { AILater(model: model) }
         case .voice: VoicePage(controller: controller)
         case .privacy: PrivacyPage(model: model)
         case .plan: PlanPage(model: model)
@@ -43,33 +37,12 @@ struct SettingsView: View {
     }
 }
 
-extension AppModel.Tab {
-    var icon: String {
-        switch self {
-        case .ideas: "text.bubble"
-        case .ai: "sparkles"
-        case .voice: "mic"
-        case .privacy: "hand.raised"
-        case .plan: "creditcard"
-        case .developer: "wrench.and.screwdriver"
-        }
-    }
-}
-
-private struct IdeasPage: View {
-    @Bindable private var choices = Preferences.shared
+/// Before the plan has started, there is nothing to connect yet.
+private struct AILater: View {
+    let model: AppModel
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text("Without AI").font(Brand.strong)
-            Detail("These run on your Mac at once and don’t use your AI.")
-            IdeaList()
-        }
-        VStack(alignment: .leading, spacing: 12) {
-            Text("With your AI").font(Brand.strong)
-            Detail(Ideas.whenAI)
-            Card { ForEach(Ideas.needsAI, id: \.self) { Row("“\($0)”") } }
-        }
-        Card { Row("Larger text", "Makes all of Nimble easier to read.") { Toggle("Larger text", isOn: $choices.isLargeText).labelsHidden().toggleStyle(.switch) } }
+        Detail("\(Ideas.whenAI) You connect it when your free week starts.")
+        Button("Start my free week") { model.go(to: .plan) }.buttonStyle(.main)
     }
 }
 
@@ -134,6 +107,7 @@ private struct VoicePage: View {
                     ForEach(Preferences.microphones, id: \.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
                 }.labelsHidden().frame(maxWidth: 240, alignment: .trailing)
             }
+            Row("Larger text", "Makes all of Nimble easier to read.") { Toggle("Larger text", isOn: $choices.isLargeText).labelsHidden().toggleStyle(.switch) }
             if Notch.current != nil {
                 Row("Live in the notch", "Turn off to keep the bar near the bottom.") {
                     Toggle("Live in the notch", isOn: $choices.usesNotch).labelsHidden().toggleStyle(.switch)
@@ -228,7 +202,8 @@ private struct PlanPage: View {
         let usage = Usage.thisMonth
         Card {
             Row(status, detail) {
-                if model.access != .free && !isMember { Button("Manage plan", action: model.manageBilling).buttonStyle(.quiet).disabled(model.isBusy) }
+                if model.freeLeft != nil { Button("Start my free week") { model.go(to: .plan) }.buttonStyle(.quiet) }
+                else if model.access != .free && !isMember { Button("Manage plan", action: model.manageBilling).buttonStyle(.quiet).disabled(model.isBusy) }
             }
             Row("This month", "Counted on this Mac.") {
                 VStack(alignment: .trailing, spacing: 4) {
@@ -264,7 +239,7 @@ private struct PlanPage: View {
         case .paid: offer == .team ? "Team plan" : offer.price
         case .free: "Free account"
         case .paymentFailed: "Your payment didn't go through"
-        default: "No plan"
+        default: "\(model.freeLeft ?? 0) free commands left"
         }
     }
     private var detail: String {
@@ -272,6 +247,7 @@ private struct PlanPage: View {
         if isMember { return "Your company pays for it." }
         if model.access == .paymentFailed { return "Update your card to keep Nimble." }
         if model.access == .free { return "You never pay for Nimble." }
+        if model.freeLeft != nil { return "No card needed for these." }
         guard let day else { return "" }
         if model.plan?.isEnding == true { return "Ends \(day)." }
         return model.access == .paid ? "Renews \(day)." : "Then \(offer.price) from \(day)."

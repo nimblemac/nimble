@@ -5,18 +5,16 @@ import SwiftUI
 struct WelcomeStep: View {
     let model: AppModel
     var body: some View {
-        VStack(spacing: 0) {
-            Spacer()
-            VStack(spacing: 18) {
-                AppIcon().frame(width: 1024, height: 1024).scaleEffect(0.125).frame(width: 128, height: 128).accessibilityHidden(true)
-                Heading("Welcome to Nimble")
-                Text("Say what you want, and your Mac does it.\nYour first \(FreeCommands.limit) commands are free. No account, no card.")
-                    .font(Brand.body).foregroundStyle(Brand.soft).lineSpacing(4).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
-                Button("Get started") { model.go(to: .goal) }.buttonStyle(.main).keyboardShortcut(.defaultAction).padding(.top, 12)
-                Link("I have an account") { model.go(to: .logIn) }
-            }
-            Spacer()
-        }.padding(40).frame(maxWidth: .infinity)
+        ZStack(alignment: .bottom) {
+            if GlassMark.page != nil { GlassMark().accessibilityHidden(true) } else { Glow() }
+            VStack(spacing: 0) {
+                Text("Use your Mac\nhands-free.").font(Brand.headline).tracking(-1.6).multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
+                Text("Your first \(FreeCommands.limit) commands are free. No card needed.").foregroundStyle(Brand.soft).padding(.top, 14)
+                Button("Get started") { model.go(to: .goal) }.buttonStyle(.main).keyboardShortcut(.defaultAction).padding(.top, 22)
+                Link("I have an account") { model.go(to: .logIn) }.padding(.top, 14)
+            }.padding(.horizontal, 40).padding(.bottom, 36)
+        }
     }
 }
 
@@ -40,7 +38,7 @@ struct SourceStep: View {
     let model: AppModel
     @State private var picked = Preferences.shared.heardFrom
     var body: some View {
-        StepPage(title: "Where did you hear about Nimble?", detail: "It’s saved with your account if you make one.", model: model, onBack: { model.go(to: .goal) }) {
+        StepPage(title: "Where did you hear about Nimble?", detail: "It’s saved with your account.", model: model, onBack: { model.go(to: .goal) }) {
             VStack(spacing: 10) {
                 ForEach(HeardFrom.allCases, id: \.self) { place in Choice(title: place.title, isPicked: picked == place) { picked = place } }
             }
@@ -55,7 +53,7 @@ struct TextSizeStep: View {
     let model: AppModel
     @State private var isLarge = Preferences.shared.isLargeText
     var body: some View {
-        StepPage(title: "Which text is easier to read?", detail: "You can change it later in Settings.", model: model, onBack: { model.go(to: .source) }) {
+        StepPage(title: "Which text is easier to read?", detail: "You can change it later in the menu.", model: model, onBack: { model.go(to: .source) }) {
             VStack(spacing: 10) {
                 option("Normal text", size: 17, isLargeOption: false)
                 option("Larger text", size: 24, isLargeOption: true)
@@ -70,7 +68,7 @@ struct TextSizeStep: View {
     }
 }
 
-/// The first real win: their own voice opens an app, before any account.
+/// The first real win: their own voice opens an app.
 struct PracticeStep: View {
     let model: AppModel
     let controller: Controller
@@ -104,45 +102,32 @@ private struct Listening: View {
             Wave(level: controller.level, bars: 9, height: 40)
             Text(controller.mode == .off || controller.heard.isEmpty ? controller.practiceHint : "“\(controller.heard)”")
                 .font(Brand.strong).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading)
-        }.padding(.horizontal, 20).frame(minHeight: 80).background(Brand.card, in: .rect(cornerRadius: 11, style: .continuous))
+        }.padding(.horizontal, 20).frame(minHeight: 80).background(Glass(shape: RoundedRectangle(cornerRadius: 24, style: .continuous)))
     }
 }
 
-/// Ten real commands without an account, a card or an AI.
-struct TryOutStep: View {
-    let model: AppModel
-    let controller: Controller
-    var body: some View {
-        let free = Preferences.shared.free
-        StepPage(title: free.used == 0 ? "\(FreeCommands.limit) free commands" : "\(free.left) free \(free.left == 1 ? "command" : "commands") left",
-                 detail: "Press \(Preferences.shared.shortcut.name) and say one of these. None of them use AI.", model: model) {
-            HStack(spacing: 7) {
-                ForEach(0..<FreeCommands.limit, id: \.self) { Capsule().fill($0 < free.used ? Brand.accent : Brand.shade.opacity(0.18)).frame(height: 8) }
-            }.accessibilityElement().accessibilityLabel("\(free.used) of \(FreeCommands.limit) free commands used")
-            IdeaList()
-        } buttons: {
-            Link("I’ve tried enough", action: model.finishFree)
-            Button(controller.mode == .off ? "Start listening" : "Stop listening", action: controller.toggleListening).buttonStyle(.main)
-        }
-        .onAppear(perform: model.onFinish) // The bar shows what it heard.
-    }
-}
-
-/// What to say, sorted by what it's for.
+/// What to say, sorted by what it's for. Two columns of small glass cards, so nothing is a long list.
 struct IdeaList: View {
     var body: some View {
-        Card {
-            ForEach(Ideas.instant) { group in
-                HStack(alignment: .firstTextBaseline, spacing: 14) {
-                    Image(systemName: group.icon).font(Brand.body).foregroundStyle(Brand.accent).frame(width: 26).accessibilityHidden(true)
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(group.title).font(Brand.strong)
-                        Text(group.phrases.map { "“\($0)”" }.joined(separator: "   ")).font(Brand.body).foregroundStyle(Brand.soft)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                }.padding(.horizontal, 16).padding(.vertical, 12).accessibilityElement(children: .combine)
-            }
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 14, alignment: .top)], spacing: 14) {
+            ForEach(Ideas.instant) { group in IdeaCard(icon: group.icon, title: group.title, phrases: group.phrases) }
+            IdeaCard(icon: "sparkles", title: "With your AI", phrases: Array(Ideas.needsAI.prefix(3)))
         }
+    }
+}
+
+private struct IdeaCard: View {
+    let icon: String, title: String, phrases: [String]
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Image(systemName: icon).font(.system(size: 15, weight: .semibold)).foregroundStyle(Brand.accent).frame(width: 24).accessibilityHidden(true)
+                Text(title).font(Brand.strong)
+            }.padding(.bottom, 2)
+            ForEach(phrases, id: \.self) { Text("“\($0)”").foregroundStyle(Brand.soft).fixedSize(horizontal: false, vertical: true) }
+        }
+        .padding(20).frame(maxWidth: .infinity, alignment: .topLeading).background(Glass(shape: RoundedRectangle(cornerRadius: 24, style: .continuous)))
+        .accessibilityElement(children: .combine)
     }
 }
 

@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import NimbleCore
+import WebKit
 import SwiftUI
 
 // Testing tools are left out of the app customers get. Otherwise any program could borrow Nimble's permissions.
@@ -309,14 +310,18 @@ if CommandLine.arguments.contains("--selftest") {
 
 // Usage: --screens <folder>. Pictures of every setup page. Run it from inside an app copy, so the typeface is there.
 if let flag = CommandLine.arguments.firstIndex(of: "--screens"), CommandLine.arguments.count > flag + 1 {
-    _ = NSApplication.shared
+    let app = NSApplication.shared
+    app.setActivationPolicy(.accessory)
+    // The app has to be running, or its web views never start.
+    Task { @MainActor in
+    do {
     let folder = URL(fileURLWithPath: CommandLine.arguments[flag + 1]), hub = AIHub()
     let model = AppModel(hub: hub, account: AccountService()), controller = Controller(catalog: .scan(), hub: hub)
     let pages: [(String, AppModel.Page)] = [("1-welcome", .welcome), ("2-goal", .goal), ("2b-source", .source), ("2c-text", .textSize), ("3-microphone", .permission(.microphone)), ("4-practice", .practice),
-                                            ("5-tryout", .tryOut), ("5b-offer", .offer), ("5c-signup", .signUp), ("6-control", .permission(.control)), ("7-pictures", .permission(.pictures)),
+                                            ("5c-signup", .signUp), ("6-control", .permission(.control)), ("7-pictures", .permission(.pictures)),
                                             ("8-plan", .plan), ("9-connect", .connect), ("10-ready", .ready), ("12-settings", .settings)]
     let host = NSHostingView(rootView: MainView(model: model, controller: controller))
-    let window = NSWindow(contentRect: .init(x: -4000, y: 0, width: 860, height: 680), styleMask: [.borderless], backing: .buffered, defer: false)
+    let window = NSWindow(contentRect: .init(x: -4000, y: 0, width: 900, height: 720), styleMask: [.borderless], backing: .buffered, defer: false)
     window.contentView = host
     window.appearance = NSAppearance(named: .aqua)
     for (name, page) in pages {
@@ -327,6 +332,35 @@ if let flag = CommandLine.arguments.firstIndex(of: "--screens"), CommandLine.arg
         host.cacheDisplay(in: host.bounds, to: picture)
         try picture.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
     }
+    model.go(to: .settings)
+    let more: [(String, AppModel.Tab, Bool)] = [("12b-ideas", .ideas, false), ("12c-ai", .ai, false), ("12d-voice", .voice, false), ("12e-privacy", .privacy, false), ("12f-plan", .plan, false), ("12g-menu", .home, true)]
+    for (name, tab, isOpen) in more {
+        model.show(tab)
+        model.isMenuOpen = isOpen
+        try await Task.sleep(for: .milliseconds(700))
+        guard let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
+        host.cacheDisplay(in: host.bounds, to: picture)
+        try picture.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
+    }
+    // Pictures of the window leave out web views, so the glass is added from what the web view itself shows.
+    window.setFrameOrigin(.init(x: 60, y: 60)) // Web views only draw while they are on the screen.
+    window.orderFrontRegardless()
+    func webView(in view: NSView) -> WKWebView? { view as? WKWebView ?? view.subviews.lazy.compactMap { webView(in: $0) }.first }
+    for (name, page) in [("13-welcome-glass", AppModel.Page.welcome), ("13-home-glass", .settings)] {
+        model.isMenuOpen = false
+        model.go(to: page)
+        try await Task.sleep(for: .seconds(4))
+        guard let glass = webView(in: host), let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { print(name, "has no glass"); continue }
+        host.cacheDisplay(in: host.bounds, to: picture)
+        // What the web view shows, with everything darker in the window (the words and buttons) laid over it.
+        let shown = try await glass.takeSnapshot(configuration: nil), size = CGSize(width: picture.pixelsWide, height: picture.pixelsHigh), area = CGRect(origin: .zero, size: size)
+        guard let below = shown.cgImage(forProposedRect: nil, context: nil, hints: nil), let above = picture.cgImage,
+              let canvas = CGContext(data: nil, width: Int(size.width), height: Int(size.height), bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { continue }
+        canvas.draw(below, in: area)
+        canvas.setBlendMode(.darken)
+        canvas.draw(above, in: area)
+        if let image = canvas.makeImage() { try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png")) }
+    }
     model.pretendUpdate("1.2")
     try await Task.sleep(for: .milliseconds(450))
     if let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
@@ -334,6 +368,9 @@ if let flag = CommandLine.arguments.firstIndex(of: "--screens"), CommandLine.arg
         try picture.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "11-update.png"))
     }
     exit(0)
+    } catch { print("Pictures failed:", error); exit(1) }
+    }
+    app.run()
 }
 
 // Usage: --try-update. Really updates the app copy it runs from, using the website built into that copy.
