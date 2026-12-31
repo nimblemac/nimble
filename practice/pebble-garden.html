@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Pebble Garden: menu</title>
+<style>
+body{margin:0;font:18px system-ui;background:#efe9dc;color:#2c3a33;display:grid;justify-items:center;gap:20px;padding:24px}
+nav{display:flex;gap:24px}a{color:#2c3a33}.start{background:#7a4b2a;color:#fff;padding:16px 60px;border-radius:12px;cursor:pointer}
+canvas{border-radius:16px;display:none;cursor:pointer}
+</style></head><body>
+<nav><a href="#play">Play</a><a href="#rules">Rules</a></nav>
+<h1>Pebble Garden</h1><p id="note">Pick a gardener, then begin.</p>
+<div class="start" id="start">Begin round</div>
+<canvas id="board" width="560" height="420"></canvas>
+<script>
+const note = document.getElementById('note'), board = document.getElementById('board'), start = document.getElementById('start')
+const pebbles = [[90,90,'#5b6f8a'],[280,110,'#5b6f8a'],[460,80,'#7d8f6b'],[140,300,'#7d8f6b'],[330,290,'#e0912f'],[480,320,'#5b6f8a']]
+const RADIUS = 34
+start.addEventListener('click', () => {
+  start.style.display = 'none'; board.style.display = 'block'
+  document.title = 'Pebble Garden: playing'; note.textContent = 'Round started. Tap one pebble.'
+  const pen = board.getContext('2d'); pen.fillStyle = '#d9cfb8'; pen.fillRect(0, 0, board.width, board.height)
+  pebbles.forEach(([x, y, color]) => { pen.fillStyle = color; pen.beginPath(); pen.ellipse(x, y, RADIUS + 8, RADIUS - 4, 0.3, 0, 7); pen.fill() })
+})
+board.addEventListener('click', event => {
+  const hit = pebbles.find(([x, y]) => Math.hypot(event.offsetX - x, event.offsetY - y) < RADIUS)
+  const isWin = hit?.[2] === '#e0912f'
+  document.title = 'Pebble Garden: ' + (isWin ? 'won' : 'missed'); note.textContent = isWin ? 'You found the orange pebble. Round won.' : 'Not that one. Try again.'
+})
+</script></body></html>

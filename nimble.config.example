@@ -1,0 +1,10 @@
+# Copy to nimble.config and fill in. Only public values belong here, never a secret key.
+NIMBLE_SERVER=https://YOUR-PROJECT.supabase.co
+NIMBLE_PUBLIC_KEY=sb_publishable_...
+NIMBLE_SITE=https://YOUR-DOMAIN
+NIMBLE_BUNDLE_ID=com.YOUR-DOMAIN.nimble
+NIMBLE_VERSION=1.0
+# The client ID OpenAI gives you once Nimble is approved. ChatGPT login stays hidden for customers until then.
+NIMBLE_CHATGPT_CLIENT=
+# Fingerprint of your developer code, never the code itself. Leave empty for no developer mode.
+NIMBLE_DEVELOPER_CODE=

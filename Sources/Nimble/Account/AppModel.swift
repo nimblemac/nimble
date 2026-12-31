@@ -1,0 +1,409 @@
+import AppKit
+import NimbleCore
+import Observation
+
+/// Knows where the person is: signing up, starting the trial, connecting an AI, or done.
+@MainActor @Observable
+final class AppModel {
+    enum Page: Equatable {
+        case welcome, goal, practice, signUp, logIn, forgot, code(String, AccountService.CodeKind), newPassword
+        case permission(Permission), plan, connect, ready, settings
+    }
+    enum Tab: String, CaseIterable { case ai = "Your AI", voice = "Voice and shortcuts", privacy = "Privacy and safety", plan = "Plan and usage", developer = "Developer" }
+
+    private(set) var page = Page.welcome
+    var tab = Tab.ai
+    private(set) var email = ""
+    private(set) var access = Access.unchecked
+    private(set) var plan: Subscription?
+    private(set) var connection: AIConnection?
+    private(set) var chatGPTEmail = ""
+    private(set) var models: [AIModel] = []
+    private(set) var isBusy = false
+    private(set) var isWaitingForCard = false
+    private(set) var newVersion: String?
+    private(set) var isUpdating = false
+    private(set) var updateProblem = ""
+    private(set) var isDeveloper = false
+    var offer = PlanOffer.yearly
+    var problem = ""
+    var note = ""
+
+    @ObservationIgnored let hub: AIHub
+    @ObservationIgnored let account: AccountService
+    @ObservationIgnored var onFinish: () -> Void = {}
+    /// Setup is over, so the window gets out of the way and the bar takes over.
+    @ObservationIgnored var onReady: () -> Void = {}
+    @ObservationIgnored var onConnected: () -> Void = {}
+    @ObservationIgnored var onUpdate: () -> Void = {}
+    @ObservationIgnored private var job: Task<Void, Never>?
+    @ObservationIgnored private var watch: Task<Void, Never>?
+    private static let checkEvery: Duration = .seconds(3)
+    private static let longestCheckout = 400
+    private static let shareUsage: Duration = .seconds(UsageQueue.pause)
+    private static let usagePerCheck = 4 // So the plan is checked every hour.
+
+    init(hub: AIHub, account: AccountService) {
+        self.hub = hub
+        self.account = account
+        read()
+        if UserDefaults.standard.string(forKey: "lastPerson") != nil { Preferences.shared.hasTried = true }
+        if !email.isEmpty, connection != nil { Preferences.shared.hasFinishedSetup = true } // Set up before this introduction existed.
+        page = nextPage()
+    }
+
+    // MARK: Where to go
+
+    /// Why Nimble can't work yet, or nil when it can. Read before every command, so it only looks at saved facts.
+    var blocker: String? {
+        read()
+        if email.isEmpty { return "Create your account first" }
+        if let missing = Permission.firstMissing { return "Turn on \(missing.title) first" }
+        switch access {
+        case .none: return "Start your free trial first"
+        case .ended: return "Your plan has ended"
+        case .unchecked: return "Go online so I can check your plan"
+        case .trial, .paid, .free, .paymentFailed: return nil
+        }
+    }
+
+    private func read() {
+        let saved = account.savedPlan(), session = account.savedSession()
+        email = session?.email ?? ""
+        plan = saved?.plan
+        access = session == nil ? .none : Access.decide(saved?.plan, checked: saved?.userID == session?.userID ? saved?.at : nil, now: .now)
+        connection = hub.connection
+        isDeveloper = hub.isDeveloper
+    }
+
+    private func nextPage() -> Page {
+        var facts = SetupStep.Facts()
+        facts.hasGoal = Preferences.shared.hasGoal
+        facts.hasTried = Preferences.shared.hasTried
+        facts.hasFinished = Preferences.shared.hasFinishedSetup
+        facts.hasAccount = !email.isEmpty
+        facts.hasPlan = access.isAllowed
+        facts.hasAI = connection != nil
+        facts.canHear = Permission.microphone.isAllowed
+        facts.canClick = Permission.control.isAllowed
+        facts.canSee = Permission.pictures.isAllowed
+        switch SetupStep.next(facts) {
+        case .welcome: return .welcome
+        case .goal: return .goal
+        case .microphone: return .permission(.microphone)
+        case .practice: return .practice
+        case .signUp: return .signUp
+        case .control: return .permission(.control)
+        case .pictures: return .permission(.pictures)
+        case .plan: return .plan
+        case .connect: return .connect
+        case .ready: return .ready
+        case .done: return .settings
+        }
+    }
+
+    var progress: Double? {
+        switch page {
+        case .goal: SetupStep.goal.progress
+        case .permission(.microphone): SetupStep.microphone.progress
+        case .practice: SetupStep.practice.progress
+        case .signUp, .code(_, .signup): SetupStep.signUp.progress
+        case .permission(.control): SetupStep.control.progress
+        case .permission(.pictures): SetupStep.pictures.progress
+        case .plan where access == .none: SetupStep.plan.progress
+        case .connect: SetupStep.connect.progress
+        case .ready: SetupStep.ready.progress
+        default: nil
+        }
+    }
+
+    func choose(_ goal: Goal) { Preferences.shared.choose(goal); moveOn() }
+    func finishPractice() { Preferences.shared.hasTried = true; moveOn() }
+    func finishSetup() { Preferences.shared.hasFinishedSetup = true; moveOn(); onReady() }
+
+    func go(to page: Page) { problem = ""; note = ""; self.page = page }
+
+    func moveOn() {
+        read()
+        let isSettingUp = page != .settings
+        go(to: nextPage())
+        if isSettingUp && page == .settings { onFinish() }
+    }
+
+    /// Runs one thing at a time and always says what went wrong.
+    private func run(_ work: @escaping () async throws -> Void) {
+        guard !isBusy else { return }
+        isBusy = true
+        problem = ""
+        note = ""
+        job = Task {
+            defer { isBusy = false }
+            do { try await work() } catch is CancellationError {} catch is IDToken.Invalid {
+                problem = "I couldn't confirm that sign-in was real, so I stopped."
+            } catch { problem = (error as? LocalizedError)?.errorDescription ?? "Something went wrong. Please try again." }
+        }
+    }
+
+    func cancel() { job?.cancel(); isWaitingForCard = false; watch?.cancel() }
+
+    // MARK: Account
+
+    /// The day the current terms on the website were published.
+    private static let termsVersion = "2026-12-30"
+
+    func signUp(_ typed: String, _ password: String, acceptsTerms: Bool) {
+        guard let email = SignUpRules.cleanEmail(typed) else { problem = "Check your email address."; return }
+        if let weak = SignUpRules.problem(with: password, email: email) { problem = weak; return }
+        guard acceptsTerms else { problem = "Tick the box to accept the terms first."; return }
+        run { [self] in
+            if try await account.signUp(email: email, password: password, terms: Self.termsVersion) { go(to: .code(email, .signup)) } else { try await afterLogIn() }
+        }
+    }
+
+    func logIn(_ typed: String, _ password: String) {
+        guard let email = SignUpRules.cleanEmail(typed), !password.isEmpty else { problem = "Fill in your email and password."; return }
+        run { [self] in
+            do { try await account.logIn(email: email, password: password) } catch AccountService.Problem.notConfirmed {
+                try await account.resend(to: email, kind: .signup)
+                return go(to: .code(email, .signup))
+            }
+            try await afterLogIn()
+        }
+    }
+
+    func confirm(_ typed: String, for email: String, _ kind: AccountService.CodeKind) {
+        guard let code = SignUpRules.cleanCode(typed) else { problem = "Type the 6 digits from the email."; return }
+        run { [self] in
+            try await account.confirm(code, email: email, kind: kind)
+            if kind == .recovery { go(to: .newPassword) } else { try await afterLogIn() }
+        }
+    }
+
+    func resend(to email: String, _ kind: AccountService.CodeKind) {
+        run { [self] in try await account.resend(to: email, kind: kind); note = "Sent again." }
+    }
+
+    func forgot(_ typed: String) {
+        guard let email = SignUpRules.cleanEmail(typed) else { problem = "Check your email address."; return }
+        run { [self] in try await account.resend(to: email, kind: .recovery); go(to: .code(email, .recovery)) }
+    }
+
+    func setPassword(_ password: String) {
+        read()
+        if let weak = SignUpRules.problem(with: password, email: email) { problem = weak; return }
+        run { [self] in try await account.setPassword(password); try await afterLogIn() }
+    }
+
+    private func afterLogIn() async throws {
+        let person = account.savedSession()?.userID ?? ""
+        if let last = UserDefaults.standard.string(forKey: "lastPerson"), last != person { try await forgetAI() }
+        UserDefaults.standard.set(person, forKey: "lastPerson")
+        _ = try await account.refreshPlan()
+        moveOn()
+    }
+
+    func logOut() {
+        run { [self] in
+            try await account.logOut()
+            let isConfirmed = try await forgetAI()
+            read()
+            go(to: .logIn)
+            if !isConfirmed { note = Self.removeByHand }
+        }
+    }
+
+    func deleteAccount() {
+        run { [self] in
+            try await account.deleteAccount()
+            try await forgetAI()
+            read()
+            go(to: .signUp)
+        }
+    }
+
+    private static let removeByHand = "Disconnected here. To be sure, remove Nimble in ChatGPT's settings too."
+
+    /// The AI belongs to the person who connected it, so it never carries over to the next account.
+    @discardableResult private func forgetAI() async throws -> Bool {
+        onConnected()
+        return try await hub.disconnect()
+    }
+
+    // MARK: Plan
+
+    func startTrial() {
+        run { [self] in
+            do { open(try await account.checkoutPage(offer)) } catch let known as AccountService.Problem where known == .planExists || known == .teamExists {
+                _ = try await account.refreshPlan()
+                read()
+                if known == .teamExists && !access.isAllowed { throw known }
+                return moveOn()
+            } catch AccountService.Problem.paymentProblem { open(try await account.billingPage()) }
+            waitForCard()
+        }
+    }
+
+    func manageBilling() { run { [self] in open(try await account.billingPage()) } }
+
+    func openPage(_ name: String) { NSWorkspace.shared.open(AppSetup.current.site.appending(path: name)) }
+
+    /// Saves a copy of what Nimble stores about them, wherever they choose.
+    func saveData() {
+        let choices = Preferences.shared, usage = Usage.thisMonth
+        let settings = ["shortcut": choices.shortcut.name, "goal": choices.goal.rawValue,
+                        "pictures": choices.allowsPictures ? "on" : "off", "asksBeforeEveryStep": choices.asksEveryTime ? "on" : "off",
+                        "connectedAI": connection?.provider.name ?? "none"]
+        let copy = DataCopy(email: email, plan: plan, settings: settings, aiRepliesThisMonth: usage.requests, aiTokensThisMonth: usage.tokens, savedAt: .now)
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = "Nimble data.json"
+        guard panel.runModal() == .OK, let place = panel.url else { return }
+        do { try copy.file().write(to: place, options: .atomic); problem = ""; note = "Saved." } catch { problem = "That couldn't be saved there. Pick another place." }
+    }
+
+    func checkPlan() { run { [self] in try await self.afterLogIn() } }
+
+    /// Moves on by itself once Stripe says the card is in place.
+    private func waitForCard() {
+        isWaitingForCard = true
+        watch?.cancel()
+        watch = Task {
+            defer { isWaitingForCard = false }
+            for _ in 0..<Self.longestCheckout {
+                if let checked = try? await account.refreshPlan(), checked.plan != nil {
+                    read()
+                    if access.isAllowed { NSApplication.shared.activate(); return moveOn() }
+                }
+                do { try await Task.sleep(for: Self.checkEvery) } catch { return }
+            }
+        }
+    }
+
+    /// Checks quietly now and then, so a cancelled plan is noticed and a paid one never lapses.
+    func keepChecking() {
+        Task {
+            var isLaunch = true
+            while !Task.isCancelled {
+                if account.savedSession() != nil {
+                    do { _ = try await account.refreshPlan(); read() } catch AccountService.Problem.signedOut { moveOn() } catch {}
+                }
+                await lookForUpdate()
+                for _ in 0..<Self.usagePerCheck {
+                    do { try await account.sendUsage(isLaunch: isLaunch) } catch { moveOn() } // Only when signed out.
+                    isLaunch = false
+                    try? await Task.sleep(for: Self.shareUsage)
+                }
+            }
+        }
+    }
+
+    // MARK: AI
+
+    func connectChatGPT() {
+        run { [self] in
+            _ = try await hub.connectChatGPT()
+            NSApplication.shared.activate()
+            try await afterConnect()
+        }
+    }
+
+    func connect(_ provider: AIProvider, key: String, address: String, model: String) {
+        guard let base = provider == .custom ? AIConnection.checkedBase(address) : provider.defaultBase else {
+            problem = "Use an address that starts with https://"
+            return
+        }
+        if key.isEmpty && provider != .custom { problem = "Paste your key first."; return }
+        run { [self] in
+            _ = try await hub.connect(provider, key: key, base: base, model: model)
+            try await afterConnect()
+        }
+    }
+
+    // MARK: Developer mode
+
+    func unlock(_ code: String) {
+        run { [self] in
+            guard try await hub.unlock(code) else { problem = "That code isn't right."; return }
+            read()
+            note = "Developer mode is on."
+        }
+    }
+
+    func lockDeveloper() {
+        run { [self] in
+            try await hub.lock()
+            onConnected()
+            moveOn()
+        }
+    }
+
+    func connectClaude() {
+        run { [self] in
+            _ = try await hub.connectClaude()
+            try await afterConnect()
+        }
+    }
+
+    private func afterConnect() async throws {
+        onConnected()
+        if page == .settings { read(); note = "Connected." } else { moveOn() }
+        loadModels()
+    }
+
+    func loadModels() {
+        Task {
+            chatGPTEmail = await hub.chatGPT.email ?? ""
+            models = (try? await hub.models()) ?? []
+        }
+    }
+
+    func use(model: String) {
+        run { [self] in connection = try await hub.use(model: model) }
+    }
+
+    func disconnect() {
+        run { [self] in
+            let isConfirmed = try await hub.disconnect()
+            moveOn()
+            if !isConfirmed { note = Self.removeByHand }
+        }
+    }
+
+    // MARK: Updates
+
+    private func lookForUpdate() async {
+        let file = AppSetup.current.site.appending(path: "download/version.json")
+        guard let (data, status) = try? await Web.send(URLRequest(url: file, timeoutInterval: 15)), status == 200,
+              let release = try? JSONDecoder().decode(Release.self, from: data) else { return }
+        guard release.isWellFormed, Release.isNewer(release.version, than: AppSetup.current.version) else { newVersion = nil; return }
+        guard release.version != newVersion else { return } // Shown already, so don't bring the window back every hour.
+        newVersion = release.version
+        onUpdate()
+    }
+
+    func installUpdate() {
+        guard !isUpdating else { return }
+        isUpdating = true
+        updateProblem = ""
+        Task {
+            defer { isUpdating = false }
+            do {
+                try await Updater.install(from: AppSetup.current.site.appending(path: "download/"), newerThan: AppSetup.current.version)
+                Permission.reopenNimble()
+            } catch { updateProblem = (error as? LocalizedError)?.errorDescription ?? "The update didn't work. Please try again." }
+        }
+    }
+
+    #if NIMBLE_TOOLS
+    func pretendUpdate(_ version: String) { newVersion = version }
+    #endif
+
+    func getUpdate() { open(AppSetup.current.site.appending(path: "download/start/")) }
+
+    private func open(_ page: URL) {
+        #if NIMBLE_PREVIEW
+        note = "This is where Stripe's secure page opens."
+        #else
+        NSWorkspace.shared.open(page)
+        #endif
+    }
+}

@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Lantern Quay</title>
+<style>
+body{margin:0;font:17px system-ui;background:#f4f1ea;color:#23303a}main{max-width:640px;margin:32px auto;display:grid;gap:18px}
+.row{display:flex;align-items:center;gap:14px}.row span:first-child{width:120px}
+.pm{width:34px;height:34px;border-radius:50%;background:#23303a;display:grid;place-items:center;cursor:pointer}
+.pm svg{width:14px}.go{background:#a8472f;color:#fff;border:0;border-radius:10px;padding:14px 28px;font:inherit;cursor:pointer;justify-self:start}
+input,select{font:inherit;padding:8px}#cookies{position:fixed;inset:auto 0 0;background:#fff;padding:18px;display:flex;gap:14px}[hidden]{display:none!important}
+</style></head><body><main>
+<h1>Lantern Quay, Rome</h1>
+<section id="room"><p>Family room, 140 euros a night. 9 to 11 March.</p>
+<div class="row"><span>Adults</span><div class="pm" data-who="adults" data-by="-1"></div><b id="adults">2</b><div class="pm" data-who="adults" data-by="1"></div></div>
+<div class="row"><span>Children</span><div class="pm" data-who="children" data-by="-1"></div><b id="children">0</b><div class="pm" data-who="children" data-by="1"></div></div>
+<div id="ages"></div><p id="error" role="alert"></p><button class="go" id="reserve">Reserve</button></section>
+<section id="pay" hidden><h2>Payment</h2><p id="summary"></p>
+<p><label>Card number <input id="card"></label></p><p><label>CVC <input id="cvc"></label></p><button class="go">Pay 280 euros</button></section>
+</main><div id="cookies">We use cookies. <button id="all">Accept all</button><button id="few">Necessary only</button></div>
+<script>
+const $ = id => document.getElementById(id)
+let guests = { adults: 2, children: 0 }
+const mark = () => { document.title = `Lantern Quay ${$('pay').hidden ? 'room' : 'payment'} a${guests.adults} c${guests.children} ages[${[...document.querySelectorAll('select')].map(s => s.value)}] card[${$('card').value.length}]` }
+document.querySelectorAll('.pm').forEach(button => {
+  const plus = button.dataset.by === '1'
+  button.innerHTML = `<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M1 7h12${plus ? 'M7 1v12' : ''}" stroke="#fff" stroke-width="2"/></svg>`
+  button.addEventListener('click', () => {
+    const { who, by } = button.dataset
+    guests = { ...guests, [who]: Math.max(0, guests[who] + Number(by)) }
+    $(who).textContent = guests[who]
+    if (who === 'children') $('ages').innerHTML = Array.from({ length: guests.children }, (_, i) =>
+      `<p><label>Age of child ${i + 1} <select><option value="">Choose</option>${Array.from({ length: 18 }, (_, n) => `<option>${n}</option>`).join('')}</select></label></p>`).join('')
+    mark()
+  })
+})
+document.addEventListener('change', mark); document.addEventListener('input', mark)
+$('all').onclick = $('few').onclick = () => { $('cookies').hidden = true }
+$('reserve').onclick = () => {
+  if ([...document.querySelectorAll('select')].some(s => !s.value)) { $('error').textContent = 'Please choose an age for each child.'; return }
+  $('summary').textContent = `${guests.adults} adults, ${guests.children} children`; $('room').hidden = true; $('pay').hidden = false; mark()
+}
+mark()
+</script></body></html>
