@@ -28,7 +28,10 @@ struct NotchBar<Leading: View, Trailing: View, Content: View>: View {
 
     var body: some View {
         ZStack(alignment: .top) {
+            // A screen's black always glows a little next to the real notch. Easing away from black, with a thin edge, makes that look meant.
             shape.fill(.black)
+            shape.fill(LinearGradient(colors: [.clear, .white.opacity(0.075)], startPoint: .top, endPoint: .bottom)).opacity(isOpen ? 1 : 0)
+            shape.stroke(LinearGradient(colors: [.clear, .white.opacity(isOpen ? 0.2 : 0.12)], startPoint: .top, endPoint: .bottom), lineWidth: 1)
             content
                 .padding(.horizontal, 28).padding(.top, 4).padding(.bottom, 17)
                 .frame(width: Self.openWidth, alignment: .leading)
