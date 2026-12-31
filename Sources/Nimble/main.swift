@@ -113,6 +113,21 @@ if let flag = CommandLine.arguments.firstIndex(of: "--quick") {
     exit(0)
 }
 
+// Tries "undo that" for real. Needs a TextEdit window. Usage: --try-undo
+if CommandLine.arguments.contains("--try-undo") {
+    _ = NSApplication.shared
+    try await SpeedCheck.tryUndo()
+    exit(0)
+}
+
+// The speed numbers on the website. Usage: --speed <folder with recordings> <rounds> [task]
+if let flag = CommandLine.arguments.firstIndex(of: "--speed"), CommandLine.arguments.count > flag + 2 {
+    _ = NSApplication.shared
+    let args = CommandLine.arguments
+    try await SpeedCheck.run(folder: URL(fileURLWithPath: args[flag + 1]), rounds: Int(args[flag + 2]) ?? 10, only: args.count > flag + 3 ? args[flag + 3] : nil)
+    exit(0)
+}
+
 // Opens a page and prints when its address, loading state and links change. Closes only the tab it opened. Usage: --trace <address>
 if let flag = CommandLine.arguments.firstIndex(of: "--trace"), CommandLine.arguments.count > flag + 1 {
     _ = NSApplication.shared

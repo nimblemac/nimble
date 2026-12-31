@@ -34,12 +34,14 @@ public enum Command: Equatable, Sendable {
     case volume(VolumeChange), media(MediaChange)
     /// The first, second or later result on the page, such as a video or a hotel.
     case openResult(Int)
+    /// Takes back what Nimble did for the request before this one.
+    case undoLast
     case stop
 
     /// Succeeds visibly or fails with an error, so it needs no second look.
     public var isSelfEvident: Bool {
         switch self {
-        case .openApp, .quitApp, .openURL, .searchWeb, .placeWindow, .volume, .media, .openResult, .scroll: true
+        case .openApp, .quitApp, .openURL, .searchWeb, .placeWindow, .volume, .media, .openResult, .scroll, .undoLast: true
         default: false
         }
     }

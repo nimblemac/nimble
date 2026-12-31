@@ -215,7 +215,7 @@ private struct PlanPage: View {
         Card {
             Row(status, detail) {
                 if model.freeLeft != nil { Button("Start my free week") { model.go(to: .plan) }.buttonStyle(.quiet) }
-                else if model.access != .free && !isMember { Button("Manage plan", action: model.manageBilling).buttonStyle(.quiet).disabled(model.isBusy) }
+                else if model.access != .free && !isMember && !isGift { Button("Manage plan", action: model.manageBilling).buttonStyle(.quiet).disabled(model.isBusy) }
             }
             if canLeave {
                 if model.plan?.isEnding == true {
@@ -247,18 +247,21 @@ private struct PlanPage: View {
     }
     /// Only someone who has a running plan of their own.
     private var canLeave: Bool {
-        guard !isMember, let status = model.plan?.status else { return false }
+        guard !isMember, !isGift, let status = model.plan?.status else { return false }
         return ["trialing", "active", "past_due"].contains(status)
     }
     private var offer: PlanOffer { model.plan?.offer ?? .monthly }
+    private var isGift: Bool { model.plan?.isGift == true && model.access == .paid }
     private var isMember: Bool { model.plan?.isMember == true }
     private var warning: String {
         if isMember { return "Your company's plan stays. This can't be undone." }
+        if isGift { return "The rest of your gift goes with it. This can't be undone." }
         return (offer == .team ? "The plan ends right away for your whole team" : "Your plan ends right away") + ". This can't be undone. In the EU you can ask for your money back within 14 days of starting, at nimblemac.com/withdraw."
     }
     private var status: String {
         switch model.access {
         case _ where isMember: "Your company's team plan"
+        case _ where isGift: "Your gift"
         case .trial(let days): days == 1 ? "1 day left in your trial" : "\(days) days left in your trial"
         case .paid: offer == .team ? "Team plan" : offer.price
         case .free: "Free account"
@@ -269,6 +272,7 @@ private struct PlanPage: View {
     private var detail: String {
         let day = (model.plan?.periodEnd ?? model.plan?.trialEnd)?.formatted(date: .long, time: .omitted)
         if isMember { return "Your company pays for it." }
+        if isGift, let day { return "Nimble is yours until \(day). It doesn't renew." }
         if model.access == .paymentFailed { return "Update your card to keep Nimble." }
         if model.access == .free { return "You never pay for Nimble." }
         if model.freeLeft != nil { return "No card needed for these." }

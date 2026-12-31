@@ -262,7 +262,7 @@ final class Controller {
         switch parsed {
         case .empty: return
         case .local([.stop]): stop()
-        case .local(let commands): begin { if try await self.performOrThink(commands, text), commands != [.showNumbers] { self.countFree() } }
+        case .local(let commands): begin { if try await self.performOrThink(commands, text), commands != [.showNumbers], commands != [.undoLast] { self.countFree() } }
         case .localThenAsk(let commands, let question): begin {
             guard try await self.performOrThink(commands, text) else { return }
             self.status = question
@@ -356,6 +356,7 @@ final class Controller {
         Sounds.playDone()
         let choices = Preferences.shared
         choices.commandsDone += 1
+        Usage.addDone()
         if !choices.hasWon { // Their very first one, when they skipped the practice.
             choices.hasWon = true
             status = "It worked!" + (freeLeft().map { " \($0) free left" } ?? "")
@@ -422,6 +423,7 @@ final class Controller {
     /// A search address is long, so only the website's name is shown.
     private static func short(_ command: Command) -> String? {
         if case .openResult = command { return "Opened it" }
+        if command == .undoLast { return "Took it back" }
         guard case .openURL(let address) = command, let host = URL(string: address)?.host() else { return nil }
         return "Opened \(host.replacing("www.", with: ""))"
     }

@@ -7,6 +7,8 @@ final class WorkTab {
     private var tab: AXUIElement?
     private var owner: NSRunningApplication?
     private var followsClick = false
+    /// Whether the last page got a new tab, or took the place of another page in Nimble's own.
+    private var wasNewTab = false
     private static let patience: Duration = .seconds(2)
     private static let pollInterval: Duration = .milliseconds(30)
 
@@ -19,6 +21,12 @@ final class WorkTab {
     func open(_ url: URL) async throws {
         if ["http", "https"].contains(url.scheme?.lowercased()), try await bringForward() { return try await navigate(to: url) }
         try await openNew(url)
+    }
+
+    /// Closes the tab it opened, or goes back to the page before.
+    func takeBack() async throws {
+        guard try await bringForward() else { throw ActionError(message: "I can't get back to that page.") }
+        _ = InputSender.press(wasNewTab ? KeyCombo("w", [.command]) : KeyCombo("[", [.command]))
     }
 
     /// Where a link leads, if following it in this tab is safe. Links within the same page need a real click.
@@ -49,6 +57,7 @@ final class WorkTab {
     private func openNew(_ url: URL) async throws {
         tab = nil
         followsClick = false
+        wasNewTab = true
         let browser = NSWorkspace.shared.urlForApplication(toOpen: url)
         func running() -> NSRunningApplication? {
             NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == browser?.path && ScreenReader.isBrowser($0) }
@@ -69,6 +78,7 @@ final class WorkTab {
         guard isInFront, InputSender.press(KeyCombo("l", [.command])) else { return try await openNew(url) }
         try await Task.sleep(for: .milliseconds(80))
         guard isInFront else { return try await openNew(url) }
+        wasNewTab = false
         InputSender.type(url.absoluteString + " ") // The space stops the browser from completing it to an older address.
         try await Task.sleep(for: .milliseconds(40))
         _ = InputSender.press(KeyCombo("return"))

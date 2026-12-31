@@ -1,7 +1,7 @@
 import Foundation
 import NimbleCore
 
-/// A simple count for this month, kept on this Mac. The same two numbers wait here until they reach the person's account.
+/// A simple count for this month, kept on this Mac. The same numbers wait here until they reach the person's account.
 enum Usage {
     private static let place = "usage"
     struct Month: Codable, Equatable { var name = "", requests = 0, tokens = 0 }
@@ -18,6 +18,9 @@ enum Usage {
         if let data = try? JSONEncoder().encode(next) { UserDefaults.standard.set(data, forKey: place) }
         change { $0?.adding(tokens: tokens) }
     }
+
+    /// One thing the person asked for is finished.
+    static func addDone() { change { $0?.addingDone() } }
 
     // MARK: Waiting for the account
 

@@ -43,6 +43,10 @@ final class Executor {
     private static let resultWait: Duration = .seconds(5)
     private static let resultCheck: Duration = .milliseconds(50)
 
+    /// How to take back each thing done for this request, and for the one before it. Nil means it can't be.
+    private var steps: [TakeBack?] = []
+    private var stepsBefore: [TakeBack?] = []
+
     /// The person's own words for this request, so the safety check knows what they asked for.
     private(set) var request = ""
     private static let shortReply = 4
@@ -50,6 +54,8 @@ final class Executor {
     /// A short reply such as "continue" or "yes, that one" still belongs to the request before it.
     func begin(_ words: String) {
         pressed = []
+        stepsBefore = steps
+        steps = []
         request = words.split(separator: " ").count <= Self.shortReply ? "\(request) \(words)" : words
     }
 
@@ -156,6 +162,13 @@ final class Executor {
     }
 
     func run(_ action: PreparedAction) async throws {
+        if action.command == .undoLast { return try await takeBackLast() }
+        let step = takeBack(for: action)
+        try await carryOut(action)
+        if !Self.changesNothing(action.command) { steps.append(step) }
+    }
+
+    private func carryOut(_ action: PreparedAction) async throws {
         switch (action.command, action.target) {
         case (.fill(_, let text), let target?): return try await fill(target, with: text, in: action.app)
         case (.choose(_, let text), let target?): return try await choose(text, from: target)
@@ -192,7 +205,7 @@ final class Executor {
         case .placeWindow(let placement): try place(placement)
         case .volume(let change): try setVolume(change)
         case .media(let change): InputSender.press(change)
-        case .showNumbers, .stop, .click, .clickNumber, .fill, .choose, .openResult: break
+        case .showNumbers, .stop, .undoLast, .click, .clickNumber, .fill, .choose, .openResult: break
         }
     }
 
@@ -337,6 +350,10 @@ final class Executor {
         case .center: CGRect(x: area.midX - current.width / 2, y: area.midY - current.height / 2,
                              width: current.width, height: current.height)
         }
+        Self.setFrame(frame, of: window)
+    }
+
+    private static func setFrame(_ frame: CGRect, of window: AXUIElement) {
         var origin = frame.origin, size = frame.size
         for _ in 0..<2 { // Some apps limit the size until the window has moved.
             if let value = AXValueCreate(.cgPoint, &origin) {
@@ -348,15 +365,73 @@ final class Executor {
         }
     }
 
+    // MARK: Taking back
+
+    typealias TakeBack = () async throws -> Void
+
+    private static func changesNothing(_ command: Command) -> Bool {
+        switch command {
+        case .showNumbers, .stop, .wait, .scroll, .undoLast: true
+        default: false
+        }
+    }
+
+    /// Looks at how things are now, before they change. Nil for what can't be undone, such as a click or a sent message.
+    private func takeBack(for action: PreparedAction) -> TakeBack? {
+        guard action.target == nil else { return nil }
+        let front = NSWorkspace.shared.frontmostApplication
+        switch action.command {
+        case .openApp(let name):
+            let url = catalog.urls.first { $0.key.lowercased() == name.lowercased() }?.value
+            func running() -> NSRunningApplication? { NSWorkspace.shared.runningApplications.first { $0.bundleURL?.path == url?.path } }
+            let wasOpen = running() != nil
+            return { if !wasOpen { running()?.terminate() }; front?.activate() }
+        case .quitApp(let name): return { [weak self] in try await self?.open(name) }
+        case .openURL, .searchWeb: return { [weak self] in try await self?.workTab.takeBack() }
+        case .volume:
+            guard let sound = Self.sound() else { return nil }
+            return { try Self.script("set volume output volume \(sound.level) output muted \(sound.isMuted)") }
+        case .media(.playPause): return { InputSender.press(.playPause) }
+        case .placeWindow:
+            guard let window = front.flatMap(ScreenReader.window), let frame = ScreenReader.frame(of: window) else { return nil }
+            return {
+                AXUIElementSetAttributeValue(window, kAXMinimizedAttribute as CFString, kCFBooleanFalse)
+                Self.setFrame(frame, of: window)
+                front?.activate()
+            }
+        default: return nil
+        }
+    }
+
+    /// The newest first. If one part can't be taken back, nothing is touched, so nobody is left halfway.
+    private func takeBackLast() async throws {
+        guard !stepsBefore.isEmpty else { throw ActionError(message: "There's nothing to take back.") }
+        let all = stepsBefore.compactMap { $0 }
+        guard all.count == stepsBefore.count else { throw ActionError(message: "That one can't be taken back.") }
+        stepsBefore = []
+        for step in all.reversed() { try await step() }
+    }
+
+    private static func sound() -> (level: Int, isMuted: Bool)? {
+        var error: NSDictionary?
+        let said = NSAppleScript(source: "set s to get volume settings\nreturn {output volume of s, output muted of s}")?.executeAndReturnError(&error)
+        guard error == nil, let level = said?.atIndex(1), let muted = said?.atIndex(2) else { return nil }
+        return (Int(level.int32Value), muted.booleanValue)
+    }
+
+    private static func script(_ source: String) throws {
+        var error: NSDictionary?
+        NSAppleScript(source: source)?.executeAndReturnError(&error)
+        if error != nil { throw ActionError(message: "I couldn't change the volume.") }
+    }
+
     private func setVolume(_ change: VolumeChange) throws {
         let source = switch change {
         case .up: "set volume output volume ((output volume of (get volume settings)) + 12)"
         case .down: "set volume output volume ((output volume of (get volume settings)) - 12)"
         case .mute: "set volume output muted not (output muted of (get volume settings))"
         }
-        var error: NSDictionary?
-        NSAppleScript(source: source)?.executeAndReturnError(&error)
-        if error != nil { throw ActionError(message: "I couldn't change the volume.") }
+        try Self.script(source)
     }
 
     private static func describe(_ command: Command, in app: String?) -> String {
@@ -377,6 +452,7 @@ final class Executor {
         case .openResult(let number): "Open result \(number)"
         case .showNumbers: "Show numbers"
         case .stop: "Stop"
+        case .undoLast: "Take that back"
         case .clickNumber(let number, _): "Click \(number)"
         case .fill(_, let text): "Fill in “\(text)”\(place)"
         case .choose(_, let text): "Choose “\(text)”\(place)"

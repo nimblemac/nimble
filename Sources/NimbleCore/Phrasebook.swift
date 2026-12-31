@@ -12,6 +12,8 @@ enum Phrasebook {
         "new tabs": .press(.init("t", [.command])), "close tab": .press(.init("w", [.command])),
         "close window": .press(.init("w", [.command])), "new window": .press(.init("n", [.command])),
         "go back": .press(.init("[", [.command])), "go forward": .press(.init("]", [.command])),
+        "undo that": .undoLast, "undo this": .undoLast, "undo it": .undoLast, "undo what you did": .undoLast, "undo the last thing": .undoLast,
+        "take that back": .undoLast, "take it back": .undoLast, "put it back": .undoLast, "put that back": .undoLast,
         "undo": .press(.init("z", [.command])), "redo": .press(.init("z", [.command, .shift])),
         "copy": .press(.init("c", [.command])), "paste": .press(.init("v", [.command])),
         "select all": .press(.init("a", [.command])), "save": .press(.init("s", [.command])),

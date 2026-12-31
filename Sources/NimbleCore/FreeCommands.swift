@@ -19,7 +19,7 @@ public enum Ideas {
         Group(title: "Look things up", icon: "magnifyingglass", phrases: ["What’s the weather tomorrow?", "Find hotels in Rome", "Directions to the airport"]),
         Group(title: "Email", icon: "envelope", phrases: ["Check my email", "Write an email", "Open my drafts"]),
         Group(title: "Music and sound", icon: "speaker.wave.2", phrases: ["Turn the volume down", "Pause the music", "Search YouTube for jazz"]),
-        Group(title: "Windows and pages", icon: "macwindow", phrases: ["Move this to the left", "Scroll down", "Open a new tab"]),
+        Group(title: "Windows and pages", icon: "macwindow", phrases: ["Move this to the left", "Scroll down", "Undo that"]),
     ]
     public static let needsAI = ["Reply to Sam’s last email", "Fill in this form for me", "Compare these two phones", "Find running shoes under $100"]
     public static let whenAI = "Nimble only asks your AI when it has to read the screen, choose, or write for you."

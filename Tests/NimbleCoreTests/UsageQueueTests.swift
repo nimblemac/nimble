@@ -5,10 +5,10 @@ import Testing
 private let start = Date(timeIntervalSince1970: 1_800_000_000)
 private func queue(_ tokens: Int...) -> UsageQueue { tokens.reduce(UsageQueue(person: "a")) { $0.adding(tokens: $1) } }
 
-@Test func onlyTheTwoNumbersAreSent() throws {
+@Test func onlyTheCountsAreSent() throws {
     let count = try #require(queue(120, 30).next(for: "a", at: start))
     let sent = try #require(try JSONSerialization.jsonObject(with: JSONEncoder().encode(count)) as? [String: Int])
-    #expect(sent == ["p_requests": 2, "p_tokens": 150])
+    #expect(sent == ["p_requests": 2, "p_tokens": 150, "p_done": 0])
 }
 
 @Test func nothingToSendMeansNoCall() {

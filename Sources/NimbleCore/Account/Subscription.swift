@@ -10,6 +10,8 @@ public struct Subscription: Codable, Equatable, Sendable {
     public var offer: PlanOffer { PlanOffer(interval: interval) }
     /// Someone else at their company pays.
     public var isMember: Bool { interval == "member" }
+    /// Someone gave it to them. It ends by itself, and nobody pays.
+    public var isGift: Bool { interval == "gift" }
     /// Their company has a team plan, but all its places are taken.
     public var isTeamFull: Bool { status == "team_full" }
 
