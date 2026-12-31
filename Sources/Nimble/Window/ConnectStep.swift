@@ -5,11 +5,7 @@ import SwiftUI
 struct ConnectStep: View {
     let model: AppModel
     var body: some View {
-        VStack(alignment: .leading, spacing: 24) {
-            Heading("Connect your AI.")
-            Text("Nimble uses the AI you already have.").foregroundStyle(Brand.dim)
-            AIChooser(model: model)
-        }
+        StepPage(title: "Connect your AI", detail: "\(Ideas.whenAI) Everything else works without it.", model: model) { AIChooser(model: model) } buttons: { EmptyView() }
     }
 }
 
@@ -41,9 +37,9 @@ struct AIChooser: View {
                 ForEach(AIProvider.keyChoices(isDeveloper: model.isDeveloper), id: \.self) { choice in
                     Button { provider = choice; key = ""; model.problem = "" } label: {
                         VStack(spacing: 6) {
-                            Text(choice == .custom ? "Other" : choice.name).font(Brand.font(16, weight: provider == choice ? 600 : 430))
-                            Capsule().fill(provider == choice ? Brand.coral : .clear).frame(height: 2)
-                        }.fixedSize().foregroundStyle(provider == choice ? Brand.light : Brand.dim).contentShape(.rect)
+                            Text(choice == .custom ? "Other" : choice.name).font(provider == choice ? Brand.strong : Brand.body)
+                            Capsule().fill(provider == choice ? Brand.accent : .clear).frame(height: 2)
+                        }.fixedSize().foregroundStyle(provider == choice ? Brand.accent : Brand.soft).contentShape(.rect)
                     }.buttonStyle(.plain).accessibilityAddTraits(provider == choice ? .isSelected : [])
                 }
             }
@@ -58,7 +54,7 @@ struct AIChooser: View {
                 if AppSetup.current.hasChatGPT { Link("Use ChatGPT") { isUsingKey = false; model.problem = "" } }
             }
             Text("Your key stays on this Mac, encrypted. The AI service bills you for what you use.")
-                .font(Brand.font(13)).foregroundStyle(Brand.dim).fixedSize(horizontal: false, vertical: true)
+                .font(Brand.small).foregroundStyle(Brand.soft).fixedSize(horizontal: false, vertical: true)
         }
     }
     private func go() { model.connect(provider, key: key, address: address, model: name) }
@@ -73,7 +69,7 @@ struct PermissionRows: View {
             ForEach(Permission.allCases, id: \.self) { item in
                 Row(item.title, item.detail) {
                     if allowed.contains(item) {
-                        Label("On", systemImage: "checkmark").font(Brand.font(15, weight: 560))
+                        Label("On", systemImage: "checkmark").font(Brand.strong)
                     } else { Button("Allow") { onAsk(item); Task { await item.ask(); check() } }.buttonStyle(.quiet).accessibilityLabel("Allow \(item.title)") }
                 }
             }

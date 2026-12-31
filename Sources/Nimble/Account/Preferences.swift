@@ -9,6 +9,8 @@ import Observation
 struct Shortcut: Codable, Equatable {
     let key: UInt32, modifiers: UInt32, name: String
     static let usual = Shortcut(key: UInt32(kVK_Space), modifiers: UInt32(optionKey), name: "Option + Space")
+    /// Used when another app already owns the usual one.
+    static let spare = Shortcut(key: UInt32(kVK_Space), modifiers: UInt32(controlKey | optionKey), name: "Control + Option + Space")
 }
 
 /// Choices saved on this Mac. Nothing private goes here.
@@ -26,6 +28,14 @@ final class Preferences {
     var hasSeenPlanNote: Bool { didSet { store.set(hasSeenPlanNote, forKey: "seenPlanNote") } }
     var hasTried: Bool { didSet { store.set(hasTried, forKey: "hasTried") } }
     var hasFinishedSetup: Bool { didSet { store.set(hasFinishedSetup, forKey: "hasFinishedSetup") } }
+    /// Free commands used before there is a plan.
+    var free: FreeCommands { didSet { store.set(free.used, forKey: "freeUsed") } }
+    /// They moved on before using all of them.
+    var hasSkippedFree: Bool { didSet { store.set(hasSkippedFree, forKey: "skippedFree") } }
+    var isLargeText: Bool { didSet { store.set(isLargeText, forKey: "largeText"); hasTextSize = true } }
+    private(set) var hasTextSize: Bool
+    private(set) var hasSource: Bool
+    private(set) var heardFrom: HeardFrom?
     private(set) var hasGoal: Bool
     private(set) var goal: Goal
     private(set) var shortcut: Shortcut
@@ -38,6 +48,12 @@ final class Preferences {
         hasSeenPlanNote = store.bool(forKey: "seenPlanNote")
         hasTried = store.bool(forKey: "hasTried")
         hasFinishedSetup = store.bool(forKey: "hasFinishedSetup")
+        free = FreeCommands(used: store.integer(forKey: "freeUsed"))
+        hasSkippedFree = store.bool(forKey: "skippedFree")
+        isLargeText = store.bool(forKey: "largeText")
+        hasTextSize = store.object(forKey: "largeText") != nil
+        heardFrom = store.string(forKey: "heardFrom").flatMap(HeardFrom.init)
+        hasSource = store.object(forKey: "heardFrom") != nil
         let saved = store.string(forKey: "goal").flatMap(Goal.init)
         hasGoal = saved != nil
         goal = saved ?? .everyday
@@ -48,6 +64,13 @@ final class Preferences {
         goal = new
         hasGoal = true
         store.set(new.rawValue, forKey: "goal")
+    }
+
+    /// Nil when they would rather not say.
+    func heard(from place: HeardFrom?) {
+        heardFrom = place
+        hasSource = true
+        store.set(place?.rawValue ?? "", forKey: "heardFrom")
     }
 
     /// Keeps the old shortcut if another app already owns the new one.

@@ -121,7 +121,7 @@ public struct CommandParser: Sendable {
     }
 
     private static func normalize(_ text: String) -> String {
-        text.lowercased().trimmingCharacters(in: edges)
+        text.lowercased().replacingOccurrences(of: "’", with: "'").trimmingCharacters(in: edges)
     }
 
     private static func stripFillers(_ text: String) -> String {

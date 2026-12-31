@@ -6,39 +6,34 @@ struct SettingsView: View {
     let controller: Controller
 
     var body: some View {
-        HStack(alignment: .top, spacing: 0) {
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 3) {
                 ForEach(AppModel.Tab.allCases, id: \.self) { tab in
                     Button { model.tab = tab; model.problem = ""; model.note = "" } label: {
-                        HStack(spacing: 11) {
-                            Circle().fill(model.tab == tab ? Brand.coral : .clear).frame(width: 7, height: 7)
-                            Text(tab.rawValue).font(Brand.font(16, weight: model.tab == tab ? 600 : 430))
-                        }
-                        .foregroundStyle(model.tab == tab ? Brand.light : Brand.dim)
-                        .frame(maxWidth: .infinity, minHeight: 40, alignment: .leading).contentShape(.rect)
+                        HStack(spacing: 9) { Image(systemName: tab.icon).frame(width: 22).accessibilityHidden(true); Text(tab.rawValue) }.font(model.tab == tab ? Brand.strong : Brand.body)
+                            .foregroundStyle(model.tab == tab ? Brand.accent : Brand.text).padding(.horizontal, 10)
+                            .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                            .background(model.tab == tab ? Brand.accent.opacity(0.13) : .clear, in: .rect(cornerRadius: 7, style: .continuous)).contentShape(.rect)
                     }.buttonStyle(.plain).accessibilityAddTraits(model.tab == tab ? .isSelected : [])
                 }
                 Spacer()
             }
-            .frame(width: 210).padding(.leading, 40).padding(.top, 112).padding(.bottom, 32)
+            .padding(12).frame(width: 236).background(Brand.side)
+            Rectangle().fill(Brand.line).frame(width: 1)
             ScrollView {
-                VStack(alignment: .leading, spacing: 34) {
-                    Heading(title, size: 60)
+                VStack(alignment: .leading, spacing: 28) {
+                    Heading(model.tab.rawValue)
                     page
                     Message(model: model)
                 }
-                .frame(maxWidth: 640, alignment: .leading).frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.leading, 56).padding(.trailing, 56).padding(.top, 104).padding(.bottom, 48)
-            }.scrollIndicators(.never).id(model.tab)
+                .frame(maxWidth: 640, alignment: .leading).frame(maxWidth: .infinity).padding(28)
+            }.id(model.tab)
         }
-    }
-
-    private var title: String {
-        switch model.tab { case .ai: "Your AI."; case .voice: "Your voice."; case .privacy: "Your rules."; case .plan: "Your plan."; case .developer: "Developer." }
     }
 
     @ViewBuilder private var page: some View {
         switch model.tab {
+        case .ideas: IdeasPage()
         case .ai: AIPage(model: model)
         case .voice: VoicePage(controller: controller)
         case .privacy: PrivacyPage(model: model)
@@ -48,13 +43,43 @@ struct SettingsView: View {
     }
 }
 
+extension AppModel.Tab {
+    var icon: String {
+        switch self {
+        case .ideas: "text.bubble"
+        case .ai: "sparkles"
+        case .voice: "mic"
+        case .privacy: "hand.raised"
+        case .plan: "creditcard"
+        case .developer: "wrench.and.screwdriver"
+        }
+    }
+}
+
+private struct IdeasPage: View {
+    @Bindable private var choices = Preferences.shared
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Without AI").font(Brand.strong)
+            Detail("These run on your Mac at once and don’t use your AI.")
+            IdeaList()
+        }
+        VStack(alignment: .leading, spacing: 12) {
+            Text("With your AI").font(Brand.strong)
+            Detail(Ideas.whenAI)
+            Card { ForEach(Ideas.needsAI, id: \.self) { Row("“\($0)”") } }
+        }
+        Card { Row("Larger text", "Makes all of Nimble easier to read.") { Toggle("Larger text", isOn: $choices.isLargeText).labelsHidden().toggleStyle(.switch) } }
+    }
+}
+
 private struct AIPage: View {
     @Bindable var model: AppModel
     private static let usagePage = URL(string: "https://chatgpt.com/settings/usage")!
 
     var body: some View {
         if let connection = model.connection {
-            VStack(alignment: .leading, spacing: 0) {
+            Card {
                 Row(connection.provider == .chatGPT ? "Using ChatGPT plan" : connection.provider.name,
                     connection.provider == .chatGPT ? model.chatGPTEmail : connection.provider == .claudeCode ? "Signed in on this Mac" : "Using your own API key") {
                     HStack(spacing: 18) {
@@ -100,9 +125,9 @@ private struct VoicePage: View {
     @Bindable private var choices = Preferences.shared
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
+        Card {
             Row("Start talking", "Press once to talk, again to stop.") { ShortcutPicker() }
-            Row("Stop everything", "Works anytime.") { Text("Option + Escape").font(Brand.font(16, weight: 560)) }
+            Row("Stop everything", "Works anytime.") { Text("Option + Escape").foregroundStyle(Brand.soft) }
             Row("Microphone") {
                 Picker("Microphone", selection: $choices.microphone) {
                     Text("Your Mac's choice").tag("")
@@ -131,7 +156,7 @@ private struct ShortcutPicker: View {
         VStack(alignment: .trailing, spacing: 6) {
             Button(monitor == nil ? Preferences.shared.shortcut.name : "Press new keys…") { monitor == nil ? listen() : finish() }
                 .buttonStyle(.quiet).accessibilityLabel("Change shortcut, now \(Preferences.shared.shortcut.name)")
-            if !problem.isEmpty { Text(problem).font(Brand.font(13)).foregroundStyle(Brand.coral) }
+            if !problem.isEmpty { Text(problem).font(Brand.small).foregroundStyle(Brand.problem) }
         }.onDisappear(perform: finish)
     }
 
@@ -159,14 +184,14 @@ private struct PrivacyPage: View {
     @State private var allowed: Set<Permission> = []
     @Bindable private var choices = Preferences.shared
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Row("Payments and personal details", "Nimble asks before it pays, books, or shares contact details you didn't say.") { Text("Always asks").font(Brand.font(15, weight: 560)) }
+        Card {
+            Row("Payments and personal details", "Nimble asks before it pays, books, or shares contact details you didn't say.") { Text("Always asks").foregroundStyle(Brand.soft) }
             Row("Ask before every step", "Slower. You say yes to each click and each thing typed.") { Toggle("Ask before every step", isOn: $choices.asksEveryTime).labelsHidden().toggleStyle(.switch) }
             Row("Pictures of the front window", "For games and images. Only sent when buttons and text aren't enough.") {
                 Toggle("Pictures of the front window", isOn: $choices.allowsPictures).labelsHidden().toggleStyle(.switch)
             }
             Row("What leaves this Mac", "For harder requests, your AI gets your words, plus the buttons and text on screen. Your voice never leaves. Nimble's server gets neither.")
-            Row("Cards and passwords", "Nimble won't type into fields it recognizes as private.") { Text("Never").font(Brand.font(15, weight: 560)) }
+            Row("Cards and passwords", "Nimble won't type into fields it recognizes as private.") { Text("Never").foregroundStyle(Brand.soft) }
             PermissionRows(allowed: $allowed)
         }
     }
@@ -178,10 +203,10 @@ private struct DeveloperPage: View {
     @State private var code = ""
     var body: some View {
         if model.isDeveloper {
-            VStack(alignment: .leading, spacing: 0) {
+            Card {
                 Row("Your Claude", "Uses the Claude account signed in on this Mac.") {
                     if model.connection?.provider == .claudeCode {
-                        Label("Connected", systemImage: "checkmark").font(Brand.font(15, weight: 560))
+                        Label("Connected", systemImage: "checkmark").font(Brand.strong)
                     } else { Button(model.isBusy ? "Connecting…" : "Connect", action: model.connectClaude).buttonStyle(.quiet).disabled(model.isBusy) }
                 }
                 Row("Developer mode", "On for this Mac.") { Button("Turn off", action: model.lockDeveloper).buttonStyle(.quiet).disabled(model.isBusy) }
@@ -201,15 +226,15 @@ private struct PlanPage: View {
     @State private var isDeleting = false
     var body: some View {
         let usage = Usage.thisMonth
-        VStack(alignment: .leading, spacing: 0) {
+        Card {
             Row(status, detail) {
                 if model.access != .free && !isMember { Button("Manage plan", action: model.manageBilling).buttonStyle(.quiet).disabled(model.isBusy) }
             }
             Row("This month", "Counted on this Mac.") {
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("\(usage.requests.formatted()) AI replies\n\(usage.tokens.formatted(.number.notation(.compactName))) tokens")
-                        .font(Brand.font(15, weight: 560)).multilineTextAlignment(.trailing)
-                    Link("See it on nimblemac.com") { model.openPage("account/") }.font(Brand.font(14))
+                        .font(Brand.strong).multilineTextAlignment(.trailing)
+                    Link("See it on nimblemac.com") { model.openPage("account/") }.font(Brand.small)
                 }
             }
             Row("The small print") {

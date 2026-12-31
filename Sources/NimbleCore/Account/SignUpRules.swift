@@ -34,16 +34,18 @@ public enum SignUpRules {
 }
 
 /// What they agreed to, saved with the account. It only exists when both boxes were ticked, so sign-up can't skip them.
-/// The website sends the same two values.
+/// The website sends the same two values. Where they heard about Nimble comes along only if they answered that.
 public struct SignUpConsent: Encodable, Equatable, Sendable {
     public let terms: String
     private let isAdult: Bool
+    private let heardFrom: HeardFrom?
 
-    private enum CodingKeys: String, CodingKey { case terms = "accepted_terms", isAdult = "confirmed_adult" }
+    private enum CodingKeys: String, CodingKey { case terms = "accepted_terms", isAdult = "confirmed_adult", heardFrom = "heard_from" }
 
-    public init?(terms: String, acceptsTerms: Bool, isAdult: Bool) {
+    public init?(terms: String, acceptsTerms: Bool, isAdult: Bool, heardFrom: HeardFrom? = nil) {
         guard SignUpRules.missingTick(acceptsTerms: acceptsTerms, isAdult: isAdult) == nil else { return nil }
         self.terms = terms
         self.isAdult = isAdult
+        self.heardFrom = heardFrom
     }
 }

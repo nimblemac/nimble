@@ -6,13 +6,16 @@ import Observation
 @MainActor @Observable
 final class AppModel {
     enum Page: Equatable {
-        case welcome, goal, practice, signUp, logIn, forgot, code(String, AccountService.CodeKind), newPassword
+        case welcome, goal, source, textSize, practice, tryOut, offer, signUp, logIn, forgot, code(String, AccountService.CodeKind), newPassword
         case permission(Permission), plan, connect, ready, settings
     }
-    enum Tab: String, CaseIterable { case ai = "Your AI", voice = "Voice and shortcuts", privacy = "Privacy and safety", plan = "Plan and usage", developer = "Developer" }
+    enum Tab: String, CaseIterable { case ideas = "What you can say", ai = "Your AI", voice = "Voice and shortcuts", privacy = "Privacy and safety", plan = "Plan and usage", developer = "Developer" }
 
     private(set) var page = Page.welcome
-    var tab = Tab.ai
+    var tab = Tab.ideas
+    /// Email, password, then the two boxes: one per screen.
+    var signUpPart = 0
+    private(set) var draftEmail = ""
     private(set) var email = ""
     private(set) var access = Access.unchecked
     private(set) var plan: Subscription?
@@ -57,6 +60,11 @@ final class AppModel {
     /// Why Nimble can't work yet, or nil when it can. Read before every command, so it only looks at saved facts.
     var blocker: String? {
         read()
+        if let left = freeLeft {
+            if left == 0 { return "Your \(FreeCommands.limit) free commands are used" }
+            // Pictures are only for the AI, so they can wait.
+            return [Permission.microphone, .control].first { !$0.isAllowed }.map { "Turn on \($0.title) first" }
+        }
         if email.isEmpty { return "Create your account first" }
         if let missing = Permission.firstMissing { return "Turn on \(missing.title) first" }
         switch access {
@@ -66,6 +74,11 @@ final class AppModel {
         case .trial, .paid, .free, .paymentFailed: return nil
         }
     }
+
+    /// How many commands are left before a plan is needed. Nil once there is a plan, or was one.
+    var freeLeft: Int? { access == .none ? Preferences.shared.free.left : nil }
+    func countFree() { Preferences.shared.free = Preferences.shared.free.afterOne() }
+    func finishFree() { Preferences.shared.hasSkippedFree = true; moveOn() }
 
     private func read() {
         let saved = account.savedPlan(), session = account.savedSession()
@@ -79,7 +92,10 @@ final class AppModel {
     private func nextPage() -> Page {
         var facts = SetupStep.Facts()
         facts.hasGoal = Preferences.shared.hasGoal
+        facts.hasSource = Preferences.shared.hasSource
+        facts.hasTextSize = Preferences.shared.hasTextSize
         facts.hasTried = Preferences.shared.hasTried
+        facts.hasUsedFree = Preferences.shared.free.isFinished || Preferences.shared.hasSkippedFree
         facts.hasFinished = Preferences.shared.hasFinishedSetup
         facts.hasAccount = !email.isEmpty
         facts.hasPlan = access.isAllowed
@@ -90,9 +106,13 @@ final class AppModel {
         switch SetupStep.next(facts) {
         case .welcome: return .welcome
         case .goal: return .goal
+        case .source: return .source
+        case .textSize: return .textSize
+        case .tryOut: return .tryOut
+        case .offer: return .offer
         case .microphone: return .permission(.microphone)
         case .practice: return .practice
-        case .signUp: return .signUp
+        case .signUp: return Preferences.shared.hasFinishedSetup ? .logIn : .signUp
         case .control: return .permission(.control)
         case .pictures: return .permission(.pictures)
         case .plan: return .plan
@@ -105,6 +125,10 @@ final class AppModel {
     var progress: Double? {
         switch page {
         case .goal: SetupStep.goal.progress
+        case .source: SetupStep.source.progress
+        case .textSize: SetupStep.textSize.progress
+        case .tryOut: SetupStep.tryOut.progress
+        case .offer: SetupStep.offer.progress
         case .permission(.microphone): SetupStep.microphone.progress
         case .practice: SetupStep.practice.progress
         case .signUp, .code(_, .signup): SetupStep.signUp.progress
@@ -117,11 +141,13 @@ final class AppModel {
         }
     }
 
-    func choose(_ goal: Goal) { Preferences.shared.choose(goal); moveOn() }
+    func choose(_ goal: Goal) { Preferences.shared.choose(goal); go(to: .source) }
+    func heard(from place: HeardFrom?) { Preferences.shared.heard(from: place); go(to: .textSize) }
+    func choose(isLargeText: Bool) { Preferences.shared.isLargeText = isLargeText; moveOn() }
     func finishPractice() { Preferences.shared.hasTried = true; moveOn() }
     func finishSetup() { Preferences.shared.hasFinishedSetup = true; moveOn(); onReady() }
 
-    func go(to page: Page) { problem = ""; note = ""; self.page = page }
+    func go(to page: Page) { problem = ""; note = ""; signUpPart = 0; self.page = page }
 
     func moveOn() {
         read()
@@ -151,10 +177,22 @@ final class AppModel {
     /// The day the current terms on the website were published.
     private static let termsVersion = "2026-12-31"
 
+    /// Checks one small thing at a time, so a mistake shows where it was made.
+    func checkEmail(_ typed: String) {
+        problem = ""
+        guard let email = SignUpRules.cleanEmail(typed) else { problem = "Check your email address."; return }
+        draftEmail = email
+        signUpPart = 1
+    }
+    func checkPassword(_ password: String) {
+        problem = SignUpRules.problem(with: password, email: draftEmail) ?? ""
+        if problem.isEmpty { signUpPart = 2 }
+    }
+
     func signUp(_ typed: String, _ password: String, acceptsTerms: Bool, isAdult: Bool) {
         guard let email = SignUpRules.cleanEmail(typed) else { problem = "Check your email address."; return }
         if let weak = SignUpRules.problem(with: password, email: email) { problem = weak; return }
-        guard let consent = SignUpConsent(terms: Self.termsVersion, acceptsTerms: acceptsTerms, isAdult: isAdult) else {
+        guard let consent = SignUpConsent(terms: Self.termsVersion, acceptsTerms: acceptsTerms, isAdult: isAdult, heardFrom: Preferences.shared.heardFrom) else {
             problem = SignUpRules.missingTick(acceptsTerms: acceptsTerms, isAdult: isAdult) ?? ""
             return
         }
@@ -253,7 +291,7 @@ final class AppModel {
     /// Saves a copy of what Nimble stores about them, wherever they choose.
     func saveData() {
         let choices = Preferences.shared, usage = Usage.thisMonth
-        let settings = ["shortcut": choices.shortcut.name, "goal": choices.goal.rawValue,
+        let settings = ["shortcut": choices.shortcut.name, "goal": choices.goal.rawValue, "heardFrom": choices.heardFrom?.rawValue ?? "not said",
                         "pictures": choices.allowsPictures ? "on" : "off", "asksBeforeEveryStep": choices.asksEveryTime ? "on" : "off",
                         "connectedAI": connection?.provider.name ?? "none"]
         let copy = DataCopy(email: email, plan: plan, settings: settings, aiRepliesThisMonth: usage.requests, aiTokensThisMonth: usage.tokens, savedAt: .now)

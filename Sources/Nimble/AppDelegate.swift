@@ -9,6 +9,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var model: AppModel?
     private var menuItem: NSStatusItem?
     private static let busyCheck: Duration = .seconds(2)
+    private static let shortcutTries = 10
+    private static let shortcutPause: Duration = .milliseconds(300)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let hub = AIHub(), controller = Controller(catalog: .scan(), hub: hub)
@@ -16,6 +18,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.controller = controller
         self.model = model
         controller.blocker = { model.blocker }
+        controller.freeLeft = { model.freeLeft }
+        controller.onFreeCommand = model.countFree
         controller.openWindow = { [weak self] in model.moveOn(); self?.openWindow() }
         model.onConnected = controller.aiChanged
         model.onUpdate = { [weak self] in
@@ -34,10 +38,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         addMenus()
         if !HotKeys.install(talk: { [weak self] in self?.showBar(); controller.toggleListening() }, stop: controller.stop,
                             shortcut: Preferences.shared.shortcut) {
-            model.problem = "Another app uses \(Preferences.shared.shortcut.name). Pick a new shortcut under Voice and shortcuts."
+            keepAskingForShortcut(model)
         }
         model.keepChecking()
         if model.page == .settings { showBar() } else { openWindow() }
+    }
+
+    /// Tries for a few seconds, then moves to a spare shortcut and says so. The page that opens is where it can be changed.
+    private func keepAskingForShortcut(_ model: AppModel) {
+        Task {
+            for _ in 0..<Self.shortcutTries {
+                try? await Task.sleep(for: Self.shortcutPause)
+                if HotKeys.retry(Preferences.shared.shortcut) { return }
+            }
+            let taken = Preferences.shared.shortcut
+            let hasSpare = taken == .usual && Preferences.shared.use(.spare)
+            model.tab = .voice
+            openWindow()
+            if hasSpare {
+                model.note = "Another app uses \(taken.name), so press \(Shortcut.spare.name) instead."
+            } else { model.problem = "Another app uses \(taken.name). Pick a new shortcut under Voice and shortcuts." }
+        }
     }
 
     private func makeBar(_ controller: Controller) {
@@ -59,15 +80,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func makeWindow(_ view: MainView) -> NSWindow {
-        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 1080, height: 720),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView], backing: .buffered, defer: false)
+        let window = NSWindow(contentRect: .init(x: 0, y: 0, width: 860, height: 680),
+                              styleMask: [.titled, .closable, .miniaturizable, .resizable], backing: .buffered, defer: false)
         window.title = "Nimble"
         window.titlebarAppearsTransparent = true
-        window.titleVisibility = .hidden
-        window.appearance = NSAppearance(named: .darkAqua)
-        window.backgroundColor = NSColor(Brand.ink)
+        window.appearance = NSAppearance(named: .aqua)
+        window.backgroundColor = NSColor(Brand.window)
         window.isReleasedWhenClosed = false
-        window.contentMinSize = NSSize(width: 960, height: 700)
+        window.contentMinSize = NSSize(width: 780, height: 640)
         window.contentView = NSHostingView(rootView: view)
         window.delegate = self
         window.center()

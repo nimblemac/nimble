@@ -26,6 +26,9 @@ final class Controller {
     /// Says why Nimble can't work yet, such as no plan. Nil means go ahead.
     @ObservationIgnored var blocker: () -> String? = { nil }
     @ObservationIgnored var openWindow: () -> Void = {}
+    /// Commands left before a plan is needed, all without the AI. Nil means there is a plan.
+    @ObservationIgnored var freeLeft: () -> Int? = { nil }
+    @ObservationIgnored var onFreeCommand: () -> Void = {}
     /// While the settings page tests the voice, words are shown but never carried out.
     private(set) var isTestingVoice = false
     /// During the introduction it only opens apps, so it works before there is an account or an AI.
@@ -171,7 +174,7 @@ final class Controller {
     /// Starts the AI while Nimble makes sure the sentence is over. Nothing runs until it is.
     private func thinkAhead(_ text: String) {
         guard mode == .listening, work == nil, !hasThoughtAhead, !isTestingVoice, !isPracticing, brain.isConnected,
-              blocker() == nil, AXIsProcessTrusted(), case .needsAI(let request) = parser.parse(text) else { return }
+              freeLeft() == nil, blocker() == nil, AXIsProcessTrusted(), case .needsAI(let request) = parser.parse(text) else { return }
         hasThoughtAhead = true
         let helper = Agent(executor: executor, brain: brain, perform: { _ in }, report: { _, _, _ in }), background = background
         early = (request, Task { try await helper.thinkAhead(request, background: background) })
@@ -249,17 +252,38 @@ final class Controller {
         }
         let parsed = parser.parse(text)
         if case .needsAI = parsed {} else { dropAhead() }
+        if parsed.asksAI, blocker() == nil, freeLeft() != nil { return explainAI() }
         switch parsed {
         case .empty: return
         case .local([.stop]): stop()
-        case .local(let commands): begin { try await self.performOrThink(commands, text) }
+        case .local(let commands): begin { if try await self.performOrThink(commands, text), commands != [.showNumbers] { self.countFree() } }
         case .localThenAsk(let commands, let question): begin {
             guard try await self.performOrThink(commands, text) else { return }
             self.status = question
+            self.countFree()
             self.history = (self.history + ["They asked: \(text). You opened one that fits and asked: \(question)"]).suffix(Self.historyKept)
         }
         case .headStart(let first, let request): begin { try await self.think(request, opening: .steps(first)) }
         case .needsAI(let request): begin { try await self.think(request) }
+        }
+    }
+
+    /// Doesn't use up a free command.
+    private func explainAI() {
+        status = "That one needs AI"
+        why = "You connect your AI in the free week. For now, try “\(Ideas.instant.randomElement()?.phrases.first ?? "Open Notes")”."
+    }
+
+    private func countFree() {
+        guard freeLeft() != nil else { return }
+        onFreeCommand()
+        let left = freeLeft() ?? 0
+        status += left == 0 ? " · that was your last free one" : " · \(left) free left"
+        guard left == 0 else { return }
+        Task {
+            try? await Task.sleep(for: Self.admire) // Long enough to see that it worked.
+            if micOn { turnOff() }
+            openWindow()
         }
     }
 
@@ -337,7 +361,7 @@ final class Controller {
     @discardableResult
     private func performOrThink(_ commands: [Command], _ request: String) async throws -> Bool {
         executor.begin(request)
-        do { try await perform(commands, isFromAI: false); return true } catch let error as ActionError where error.isUnclear && brain.isConnected {
+        do { try await perform(commands, isFromAI: false); return true } catch let error as ActionError where error.isUnclear && brain.isConnected && freeLeft() == nil {
             try await think(request, opening: .stuck(error.message))
             return false
         }

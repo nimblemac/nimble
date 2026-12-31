@@ -54,6 +54,13 @@ public enum ParseResult: Equatable, Sendable {
     case headStart([Command], String)
     case needsAI(String)
 
+    public var asksAI: Bool {
+        switch self {
+        case .headStart, .needsAI: true
+        case .empty, .local, .localThenAsk: false
+        }
+    }
+
     /// How long to wait for more words before acting. Nil means at once.
     public var patience: Duration? {
         switch self {

@@ -37,7 +37,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources" art/Nimble.iconset
 mv art/icon_*.png art/Nimble.iconset/
 iconutil -c icns art/Nimble.iconset -o "$APP/Contents/Resources/Nimble.icns"
 cp ".build/$KIND/release/Nimble" "$APP/Contents/MacOS/Nimble"
-cp Resources/* "$APP/Contents/Resources/"
+[ -z "$(ls Resources 2>/dev/null)" ] || cp Resources/* "$APP/Contents/Resources/"
 P="$APP/Contents/Info.plist"
 put() { plutil -replace "$1" -string "$2" "$P"; }
 plutil -create xml1 "$P"

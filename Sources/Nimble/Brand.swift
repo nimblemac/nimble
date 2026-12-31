@@ -1,4 +1,3 @@
-import CoreText
 import SwiftUI
 
 extension Color {
@@ -7,29 +6,34 @@ extension Color {
     }
 }
 
-/// The same colors, metal and typeface as the website.
+/// White and green, with the Mac's own typeface. Green marks what matters most on a page, red is only for problems.
+@MainActor
 enum Brand {
-    static let ink = Color(hex: 0x040F0E)
-    static let light = Color(hex: 0xF3F7F5)
-    static let dim = Color(hex: 0x9FB3AD)
-    static let coral = Color(hex: 0xFF5F4A)
-    static let line = Color(hex: 0x48655E)
-    static let green = Color(hex: 0x12443B)
+    static let window = Color.white
+    static let side = Color(hex: 0xF3F6F4)
+    static let card = Color(hex: 0xF3F6F4)
+    static let text = Color(hex: 0x17211E)
+    static let soft = Color(hex: 0x52605B)
+    static let accent = Color(hex: 0x1F6B58)
+    /// The same green, bright enough to read on the black notch.
+    static let bright = Color(hex: 0x7FD6BF)
+    static let problem = Color(hex: 0xB3341F)
+    static let shade = Color(hex: 0x14332B)
+    static let line = shade.opacity(0.14)
+    static let dot = Color(hex: 0xFF5F4A)
+    static let iconTop = Color(hex: 0x1B4A41), iconBottom = Color(hex: 0x040F0E), logo = Color(hex: 0x12443B)
 
-    static let chrome = LinearGradient(stops: [.init(color: .white, location: 0.12), .init(color: Color(hex: 0xB9C8C4), location: 0.4),
-                                               .init(color: Color(hex: 0x5F7770), location: 0.53), .init(color: Color(hex: 0xE9F1EE), location: 0.6),
-                                               .init(color: Color(hex: 0xA5B7B2), location: 0.88)], startPoint: .top, endPoint: .bottom)
-    static let bar = LinearGradient(stops: [.init(color: Color(hex: 0x1B3833), location: 0), .init(color: Color(hex: 0x0A1C1A), location: 0.45),
-                                            .init(color: Color(hex: 0x06110F), location: 1)], startPoint: .top, endPoint: .bottom)
+    private static let larger = 1.22
 
-    private static let face: CTFontDescriptor? = Bundle.main.url(forResource: "mona-sans", withExtension: "woff2")
-        .flatMap { (CTFontManagerCreateFontDescriptorsFromURL($0 as CFURL) as? [CTFontDescriptor])?.first }
-    private static let weightAxis = 2_003_265_652, widthAxis = 2_003_072_104
+    // Three sizes, so it is always clear what to read first. Bold body text names things.
+    static var title: Font { font(28, weight: 640) }
+    static var strong: Font { font(16, weight: 560) }
+    static var body: Font { font(16) }
+    static var small: Font { font(14) }
 
-    static func font(_ size: Double, weight: Double = 430, width: Double = 106) -> Font {
-        guard let face else { return .system(size: size, weight: weight > 500 ? .semibold : .regular) }
-        let look = [kCTFontVariationAttribute: [weightAxis: weight, widthAxis: width]] as CFDictionary
-        return Font(CTFontCreateWithFontDescriptor(CTFontDescriptorCreateCopyWithAttributes(face, look), size, nil))
+    static func font(_ size: Double, weight: Double = 430) -> Font {
+        let look: Font.Weight = weight >= 620 ? .bold : weight >= 540 ? .semibold : weight >= 480 ? .medium : .regular
+        return .system(size: Preferences.shared.isLargeText ? size * larger : size, weight: look)
     }
 }
 
@@ -47,8 +51,8 @@ struct MarkStroke: Shape {
 }
 
 struct Mark: View {
-    var stroke = Brand.light
-    var dot = Brand.coral
+    var stroke = Color.white
+    var dot = Brand.dot
     var body: some View {
         GeometryReader { area in
             let side = min(area.size.width, area.size.height)
@@ -63,7 +67,7 @@ struct AppIcon: View {
     var body: some View {
         ZStack {
             RoundedRectangle(cornerRadius: 186, style: .continuous)
-                .fill(LinearGradient(colors: [Color(hex: 0x1B4A41), Brand.ink], startPoint: .top, endPoint: .bottom))
+                .fill(LinearGradient(colors: [Brand.iconTop, Brand.iconBottom], startPoint: .top, endPoint: .bottom))
                 .frame(width: 824, height: 824)
             Mark().frame(width: 460, height: 460)
         }.frame(width: 1024, height: 1024)
@@ -73,9 +77,9 @@ struct AppIcon: View {
 struct Logo: View {
     var body: some View {
         HStack(spacing: 36) {
-            Mark(stroke: Brand.green).frame(width: 150, height: 150)
+            Mark(stroke: Brand.logo).frame(width: 150, height: 150)
             Text("nimble").font(.system(size: 150, weight: .semibold, design: .rounded)).tracking(-5)
-                .foregroundStyle(Brand.ink)
+                .foregroundStyle(Brand.iconBottom)
         }.padding(60)
     }
 }

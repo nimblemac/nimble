@@ -312,13 +312,13 @@ if let flag = CommandLine.arguments.firstIndex(of: "--screens"), CommandLine.arg
     _ = NSApplication.shared
     let folder = URL(fileURLWithPath: CommandLine.arguments[flag + 1]), hub = AIHub()
     let model = AppModel(hub: hub, account: AccountService()), controller = Controller(catalog: .scan(), hub: hub)
-    let pages: [(String, AppModel.Page)] = [("1-welcome", .welcome), ("2-goal", .goal), ("3-microphone", .permission(.microphone)), ("4-practice", .practice),
-                                            ("5-signup", .signUp), ("6-control", .permission(.control)), ("7-pictures", .permission(.pictures)),
-                                            ("8-plan", .plan), ("9-connect", .connect), ("10-ready", .ready)]
+    let pages: [(String, AppModel.Page)] = [("1-welcome", .welcome), ("2-goal", .goal), ("2b-source", .source), ("2c-text", .textSize), ("3-microphone", .permission(.microphone)), ("4-practice", .practice),
+                                            ("5-tryout", .tryOut), ("5b-offer", .offer), ("5c-signup", .signUp), ("6-control", .permission(.control)), ("7-pictures", .permission(.pictures)),
+                                            ("8-plan", .plan), ("9-connect", .connect), ("10-ready", .ready), ("12-settings", .settings)]
     let host = NSHostingView(rootView: MainView(model: model, controller: controller))
-    let window = NSWindow(contentRect: .init(x: -4000, y: 0, width: 960, height: 700), styleMask: [.borderless], backing: .buffered, defer: false)
+    let window = NSWindow(contentRect: .init(x: -4000, y: 0, width: 860, height: 680), styleMask: [.borderless], backing: .buffered, defer: false)
     window.contentView = host
-    window.appearance = NSAppearance(named: .darkAqua)
+    window.appearance = NSAppearance(named: .aqua)
     for (name, page) in pages {
         model.go(to: page)
         try await Task.sleep(for: .milliseconds(450))

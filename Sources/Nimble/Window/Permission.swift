@@ -17,15 +17,15 @@ enum Permission: CaseIterable {
     /// Said in the person's words before the Mac asks.
     var promise: String {
         switch self {
-        case .microphone: "First, let it hear you."
-        case .control: "Now give it hands."
-        case .pictures: "And let it see."
+        case .microphone: "Let Nimble hear you"
+        case .control: "Let Nimble click and type for you"
+        case .pictures: "Let Nimble see the window in front"
         }
     }
     var reason: String {
         switch self {
         case .microphone: "Nimble turns your voice into words on this Mac. It only listens after you turn it on."
-        case .control: "Your Mac calls this Accessibility. It lets Nimble click and type for you."
+        case .control: "Your Mac calls this Accessibility. Nimble only uses it when you ask for something."
         case .pictures: "Some things, like games and images, can only be seen. Nimble looks at the window in front, and only while it’s doing something for you."
         }
     }

@@ -34,6 +34,11 @@ enum Phrasebook {
         "take a screenshot": .press(.init("3", [.command, .shift])), "screenshot": .press(.init("3", [.command, .shift])),
         "lock my mac": .press(.init("q", [.command, .control])), "lock the screen": .press(.init("q", [.command, .control])),
         "hide window": .press(.init("h", [.command])), "hide this window": .press(.init("h", [.command])),
+        "move this to the left": .placeWindow(.left), "move this to the right": .placeWindow(.right),
+        "move it to the left": .placeWindow(.left), "move it to the right": .placeWindow(.right),
+        "make this full screen": .placeWindow(.full), "make it full screen": .placeWindow(.full),
+        "turn the volume up": .volume(.up), "turn up the volume": .volume(.up), "turn it up": .volume(.up),
+        "turn the volume down": .volume(.down), "turn down the volume": .volume(.down), "turn it down": .volume(.down),
         "volume up": .volume(.up), "louder": .volume(.up),
         "volume down": .volume(.down), "quieter": .volume(.down), "mute": .volume(.mute),
     ]

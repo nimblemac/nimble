@@ -83,6 +83,8 @@ struct BarView: View {
     @State private var typed = ""
     @FocusState private var isFocused: Bool
     private static let width = 300.0
+    private var words: Color { state.notch == nil ? Brand.text : .white }
+    private var glow: Color { state.notch == nil ? Brand.accent : Brand.bright }
 
     var body: some View {
         if let notch = state.notch { inNotch(notch) } else { floating }
@@ -99,7 +101,7 @@ struct BarView: View {
         }
         .buttonStyle(.plain)
         .font(Brand.font(14, weight: 520))
-        .foregroundStyle(Brand.light)
+        .foregroundStyle(words)
     }
 
     private var markButton: some View {
@@ -118,11 +120,11 @@ struct BarView: View {
         }
         .buttonStyle(.plain)
         .font(Brand.font(13, weight: 520))
-        .foregroundStyle(Brand.light)
+        .foregroundStyle(words)
         .padding(.horizontal, 9).padding(.vertical, 6)
         .frame(width: Self.width)
-        .background(Brand.bar, in: shape)
-        .overlay(shape.strokeBorder(LinearGradient(colors: [.white.opacity(0.42), .white.opacity(0.1)], startPoint: .top, endPoint: .bottom)))
+        .background(Color.white, in: shape)
+        .overlay(shape.strokeBorder(Brand.line))
     }
 
     private var shape: RoundedRectangle { .init(cornerRadius: isTall ? 16 : 19, style: .continuous) }
@@ -133,11 +135,11 @@ struct BarView: View {
         HStack(alignment: .top, spacing: 8) {
             Text(state.why).lineLimit(3).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
             Button(action: actions.dismiss) { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).padding(4).contentShape(.rect) }
-                .foregroundStyle(Brand.light.opacity(0.7)).accessibilityLabel("Close")
+                .foregroundStyle(words.opacity(0.7)).accessibilityLabel("Close")
         }.padding(.horizontal, 5).padding(.top, 6)
     }
 
-    private var tint: Color { state.mode == .off || state.mode == .resting ? Brand.light.opacity(0.6) : Brand.light }
+    private var tint: Color { state.mode == .off || state.mode == .resting ? words.opacity(0.6) : words }
 
     private var message: some View {
         Text(state.mode == .listening && !state.heard.isEmpty && !hasDetails ? state.heard : state.status)
@@ -153,25 +155,25 @@ struct BarView: View {
     }
 
     @ViewBuilder private var trailing: some View {
-        if state.mode == .listening { Wave(level: state.level) }
+        if state.mode == .listening { Wave(level: state.level, color: glow) }
         if state.needsSignIn {
-            Button("Set up", action: actions.signIn).foregroundStyle(Brand.coral)
+            Button("Set up", action: actions.signIn).foregroundStyle(glow)
         } else if state.mode == .working || state.mode == .confirming {
             Button(action: actions.stop) { Image(systemName: "stop.fill").padding(6).contentShape(.rect) }
-                .foregroundStyle(Brand.coral).accessibilityLabel("Stop")
+                .foregroundStyle(glow).accessibilityLabel("Stop")
         } else {
             Button(action: actions.showTyping) { Image(systemName: "keyboard").padding(4).contentShape(.rect) }
-                .foregroundStyle(Brand.light.opacity(0.7)).accessibilityLabel("Type instead")
+                .foregroundStyle(words.opacity(0.7)).accessibilityLabel("Type instead")
         }
     }
 
     private func confirmation(_ question: String) -> some View {
         VStack(alignment: .leading, spacing: 9) {
             Text(question).font(Brand.font(14, weight: 620)).fixedSize(horizontal: false, vertical: true)
-            if !state.facts.isEmpty { Text(state.facts).foregroundStyle(Brand.light.opacity(0.8)).fixedSize(horizontal: false, vertical: true) }
+            if !state.facts.isEmpty { Text(state.facts).foregroundStyle(words.opacity(0.8)).fixedSize(horizontal: false, vertical: true) }
             HStack(spacing: 8) {
-                Button { actions.answer(true) } label: { choice("Yes, do it", Brand.coral, Brand.ink) }
-                Button { actions.answer(false) } label: { choice("No", .white.opacity(0.14), Brand.light) }
+                Button { actions.answer(true) } label: { choice("Yes, do it", glow, state.notch == nil ? .white : .black) }
+                Button { actions.answer(false) } label: { choice("No", words.opacity(0.14), words) }
             }
         }.padding(.horizontal, 5).padding(.top, 6)
     }
@@ -186,12 +188,13 @@ struct Wave: View {
     let level: Double
     var bars = 4
     var height = 16.0
+    var color = Brand.accent
     private static let shape = [0.5, 1.0, 0.7, 0.4]
     var body: some View {
         let thick = height * 0.1 + 0.9
         HStack(spacing: thick) {
             ForEach(0..<bars, id: \.self) { index in
-                Capsule().fill(Brand.coral).frame(width: thick, height: thick + (height - thick) * min(1, level * 12) * Self.shape[index % Self.shape.count])
+                Capsule().fill(color).frame(width: thick, height: thick + (height - thick) * min(1, level * 12) * Self.shape[index % Self.shape.count])
             }
         }.frame(width: thick * Double(bars * 2 - 1), height: height).animation(.easeOut(duration: 0.1), value: level).accessibilityHidden(true)
     }
