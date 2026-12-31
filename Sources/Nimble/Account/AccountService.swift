@@ -118,6 +118,33 @@ actor AccountService {
         return url
     }
 
+    // MARK: Leaving, reviews and the welcome
+
+    enum LeaveStep: String { case why, offer, cancel, keep }
+    struct Leaving: Decodable { let hasOffer: Bool }
+
+    func leave(_ step: LeaveStep, reason: CancelReason? = nil) async throws -> Leaving {
+        struct Reply: Decodable { let data: Leaving? }
+        let body = ["step": step.rawValue, "reason": reason?.rawValue].compactMapValues { $0 }
+        let (data, _) = try await call("functions/v1/leave", body: body, as: try await session())
+        guard let answer = try? JSONDecoder().decode(Reply.self, from: data).data else { throw Problem.server }
+        return answer
+    }
+
+    func send(_ review: Review) async throws { _ = try await call("rest/v1/rpc/add_review", body: review, as: try await session()) }
+
+    func feedback() async throws -> Feedback {
+        let (data, _) = try await call("rest/v1/rpc/my_feedback", body: [String: String](), as: try await session())
+        guard let answer = try? JSONDecoder().decode(Feedback.self, from: data) else { throw Problem.server }
+        return answer
+    }
+
+    /// Asks for the welcome email. The server sends it once, and Nimble works fine without it.
+    func sayHello() async {
+        guard let session = try? await session() else { return }
+        _ = try? await call("functions/v1/hello", body: [String: String](), as: session)
+    }
+
     // MARK: Usage
 
     /// Adds this Mac's counts to the account. Quiet when it can't: they wait for the next time.

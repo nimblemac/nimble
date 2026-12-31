@@ -42,7 +42,7 @@ struct Menu: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(Self.more, id: \.self) { tab in item(tab, font: Brand.body, height: 34) }
                 Rectangle().fill(Brand.line).frame(height: 1).padding(.vertical, 8)
-                MenuItem(title: "Help and questions", font: Brand.body, height: 34) { close(); model.openPage("#questions") }
+                MenuItem(title: "Help and questions", font: Brand.body, height: 34) { close(); model.openPage("questions/") }
                 MenuItem(title: "Log out", font: Brand.body, height: 34) { close(); model.logOut() }
             }.frame(width: 210).padding(.top, 7)
         }

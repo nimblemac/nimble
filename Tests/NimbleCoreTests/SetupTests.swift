@@ -4,11 +4,11 @@ import Testing
 @Test func theAccountComesFirstAndTheCardComesAfterTheFreeCommands() {
     var facts = SetupStep.Facts(), seen: [SetupStep] = []
     let actions: [(inout SetupStep.Facts) -> Void] = [
-        { $0.hasGoal = true }, { $0.hasSource = true }, { $0.hasTextSize = true }, { $0.hasAccount = true }, { $0.canHear = true }, { $0.hasTried = true }, { $0.canClick = true },
+        { $0.hasGoal = true }, { $0.hasSource = true }, { $0.hasWork = true }, { $0.hasTextSize = true }, { $0.hasAccount = true }, { $0.canHear = true }, { $0.hasTried = true }, { $0.canClick = true }, { $0.hasStartUp = true },
         { $0.hasUsedFree = true }, { $0.hasPlan = true }, { $0.hasAI = true }, { $0.canSee = true }, { $0.hasFinished = true },
     ]
     for action in actions { seen.append(.next(facts)); action(&facts) }
-    #expect(seen == [.welcome, .source, .textSize, .signUp, .microphone, .practice, .control, .done, .plan, .connect, .pictures, .ready])
+    #expect(seen == [.welcome, .source, .work, .textSize, .signUp, .microphone, .practice, .control, .startUp, .done, .plan, .connect, .pictures, .ready])
     #expect(SetupStep.next(facts) == .done)
 }
 
@@ -39,7 +39,7 @@ import Testing
 }
 
 @Test func progressOnlyMovesForward() {
-    for part in [[SetupStep.goal, .source, .textSize, .signUp, .microphone, .practice, .control], [.connect, .pictures, .ready]] {
+    for part in [[SetupStep.goal, .source, .work, .textSize, .signUp, .microphone, .practice, .control, .startUp], [.connect, .pictures, .ready]] {
         let values = part.compactMap(\.progress)
         #expect(values == values.sorted() && values.count == part.count && values.last == 1)
     }

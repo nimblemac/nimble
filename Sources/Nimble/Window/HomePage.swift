@@ -1,15 +1,58 @@
 import NimbleCore
 import SwiftUI
 
-/// Where Nimble opens: the glass N, how to talk, and one thing to try.
+/// Where Nimble opens. With free commands left it shows everything to try at once, and after that the glass N.
 struct HomePage: View {
+    let model: AppModel
+    let controller: Controller
+    var body: some View {
+        if model.freeLeft == nil { CalmHome(model: model, controller: controller) } else { FreeHome(model: model, controller: controller) }
+    }
+}
+
+private struct FreeHome: View {
+    let model: AppModel
+    let controller: Controller
+    var body: some View {
+        ZStack(alignment: .top) {
+            Glow()
+            VStack(spacing: 0) {
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 26) {
+                        HStack(alignment: .bottom, spacing: 24) {
+                            VStack(alignment: .leading, spacing: 8) {
+                                Heading("What you can say")
+                                Detail("Press \(Preferences.shared.shortcut.name), then say one of these out loud.")
+                            }
+                            Spacer(minLength: 0)
+                            FreeCounter(model: model)
+                        }
+                        IdeaList(narrowest: 220, withAI: "Later, with your AI")
+                        Message(model: model)
+                    }.frame(maxWidth: 900).frame(maxWidth: .infinity).padding(.horizontal, 40).padding(.top, 26).padding(.bottom, 24)
+                }.scrollBounceBehavior(.basedOnSize)
+                ListenButton(controller: controller).padding(.top, 8).padding(.bottom, 30)
+            }.padding(.top, TopBar.height)
+        }
+    }
+}
+
+private struct ListenButton: View {
+    let controller: Controller
+    var body: some View {
+        Button(controller.mode == .off ? "Start listening" : "Stop listening", action: controller.toggleListening).buttonStyle(.main)
+    }
+}
+
+/// The glass N, how to talk, and one thing to try.
+private struct CalmHome: View {
     let model: AppModel
     let controller: Controller
     @State private var turn = 0
 
     private var ideas: [String] {
         let simple = (0..<3).flatMap { place in Ideas.instant.map { $0.phrases[place] } }
-        return model.freeLeft == nil ? zip(Preferences.shared.goal.examples + Ideas.needsAI, simple).flatMap { [$0, $1] } : simple
+        return zip(Preferences.shared.goal.examples + Ideas.needsAI, simple).flatMap { [$0, $1] }
     }
 
     var body: some View {
@@ -24,7 +67,7 @@ struct HomePage: View {
                         Image(systemName: "arrow.clockwise").font(.system(size: 14, weight: .semibold)).frame(width: 32, height: 32).background(Glass(shape: Circle())).contentShape(.circle)
                     }.buttonStyle(.plain).foregroundStyle(Brand.accent).help("Another idea").accessibilityLabel("Another idea")
                 }.padding(.top, 14)
-                Button(controller.mode == .off ? "Start listening" : "Stop listening", action: controller.toggleListening).buttonStyle(.main).padding(.top, 22)
+                ListenButton(controller: controller).padding(.top, 22)
                 FreeCounter(model: model).frame(height: 44).padding(.top, 14)
             }.padding(.horizontal, 40).padding(.bottom, 20)
             Message(model: model).padding(.bottom, 4)

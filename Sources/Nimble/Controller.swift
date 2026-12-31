@@ -36,6 +36,8 @@ final class Controller {
     private(set) var hasPracticed = false
     private(set) var practiceHint = ""
     @ObservationIgnored var onPracticed: () -> Void = {}
+    /// Nimble just finished something and isn't listening, so it's a good moment to ask one question.
+    @ObservationIgnored var onQuiet: () -> Void = {}
     @ObservationIgnored private let labels = NumberOverlay()
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var answer: CheckedContinuation<Reply, Never>?
@@ -117,6 +119,8 @@ final class Controller {
                 try await executor.run(try await executor.prepare(command, isFromAI: false))
                 turnOff()
                 hasPracticed = true
+                Preferences.shared.hasWon = true
+                Sounds.playDone()
                 try await Task.sleep(for: Self.admire) // Long enough to see that it worked.
                 if isPracticing { onPracticed() }
             } catch { practiceHint = (error as? LocalizedError)?.errorDescription ?? "That didn't open. Try “open Notes”."; heard = "" }
@@ -151,6 +155,7 @@ final class Controller {
                 try await voice.start(hints: catalog.names)
                 micOn = true
                 mode = .listening
+                Sounds.playStart()
                 warmUp() // The connection is ready before the first words are finished.
                 status = isPracticing ? "Say “open Notes”" : "Try “open Safari”"
             } catch { voice.stop(); status = error.localizedDescription; practiceHint = status }
@@ -165,6 +170,7 @@ final class Controller {
         mode = .off
         status = reason
         if isPracticing, !hasPracticed, reason != "Microphone off." { practiceHint = reason }
+        if !isPracticing { onQuiet() }
     }
 
     private static func plain(_ text: String) -> String {
@@ -336,11 +342,28 @@ final class Controller {
                 await brain.reset()
                 await previous.value
             }
-            do { try await job() } catch { if jobID == id, !Task.isCancelled { show(error) } }
+            var isDone = false
+            do { try await job(); isDone = true } catch { if jobID == id, !Task.isCancelled { show(error) } }
             guard jobID == id, !Task.isCancelled else { return await brain.reset() }
             work = nil
             agent = nil
             mode = micOn ? .listening : .off
+            if isDone { finished() }
+        }
+    }
+
+    private func finished() {
+        Sounds.playDone()
+        let choices = Preferences.shared
+        choices.commandsDone += 1
+        if !choices.hasWon { // Their very first one, when they skipped the practice.
+            choices.hasWon = true
+            status = "It worked!" + (freeLeft().map { " \($0) free left" } ?? "")
+        }
+        guard !micOn else { return }
+        Task {
+            try? await Task.sleep(for: Self.admire)
+            if mode == .off { onQuiet() }
         }
     }
 

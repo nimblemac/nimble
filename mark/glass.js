@@ -11,6 +11,7 @@ const SHARPEST_ON_PHONE = 1.5;
 const SOFTEST = 0.8;
 const SLOW_FRAME = 1 / 40; // Seconds. Slower than this on average, and the picture gets a little softer.
 const FRAMES_PER_CHECK = 40;
+const SHINE_TIME = 1600;
 
 const corner = (i) => new Vector3(...CORNERS[i], 0);
 const toward = (from, to, distance) => from.clone().add(to.clone().sub(from).setLength(distance));
@@ -32,7 +33,7 @@ function painted(width, height, paint) {
 }
 
 /** What the glass reflects: a bright room with long lamps and green walls. */
-function studio(renderer) {
+export function studio(renderer) {
   const room = painted(1024, 512, (paint) => {
     const walls = paint.createLinearGradient(0, 0, 0, 512);
     for (const [stop, color] of [[0, '#ffffff'], [0.3, '#e9f7f1'], [0.48, '#8fc9b5'], [0.56, '#1f6b58'], [0.7, '#7fbfaa'], [1, '#f4fbf8']]) walls.addColorStop(stop, color);
@@ -57,12 +58,19 @@ function glow(center) {
   return painted(1024, 1024, (paint, size) => {
     paint.fillStyle = '#ffffff';
     paint.fillRect(0, 0, size, size);
-    for (const [x, y, reach, color] of [[0.5, center, 0.5, '104,204,172'], [0.4, center - 0.06, 0.36, '170,236,212'], [0.6, center + 0.05, 0.38, '92,190,160']]) {
+    for (const [x, y, reach, color] of [[0.5, center, 0.5, '104,204,172'], [0.42, center - 0.05, 0.34, '150,240,208'], [0.58, center + 0.04, 0.34, '70,196,158'], [0.5, center, 0.2, '64,214,166']]) {
       const light = paint.createRadialGradient(x * size, y * size, 0, x * size, y * size, reach * size);
       for (const [stop, strength] of [[0, 0.42], [0.2, 0.37], [0.4, 0.25], [0.6, 0.13], [0.8, 0.04], [1, 0]]) light.addColorStop(stop, `rgba(${color},${strength})`);
       paint.fillStyle = light;
       paint.fillRect(0, 0, size, size);
     }
+    // A little grain, or the soft light shows as rings.
+    const dots = paint.getImageData(0, 0, size, size);
+    for (let i = 0; i < dots.data.length; i += 4) {
+      if (dots.data[i] === 255) continue; // Pure white stays white, so the edges still melt into the page.
+      const grain = (Math.random() - 0.5) * 3; for (let c = 0; c < 3; c += 1) dots.data[i + c] += grain;
+    }
+    paint.putImageData(dots, 0, 0);
     const fade = paint.createLinearGradient(0, 0.72 * size, 0, size);
     fade.addColorStop(0, 'rgba(255,255,255,0)');
     fade.addColorStop(1, 'rgba(255,255,255,1)');
@@ -71,27 +79,27 @@ function glow(center) {
   });
 }
 
-function buildMark(detail) {
+export function buildMark(detail) {
   const glass = new MeshPhysicalMaterial({
-    color: 0xffffff, roughness: 0.03, metalness: 0, transmission: 1, thickness: 0.8, ior: 1.38, dispersion: 2,
-    attenuationColor: new Color(0x37b48e), attenuationDistance: 1.5, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 0.8, specularIntensity: 1,
+    color: 0xffffff, roughness: 0, metalness: 0, transmission: 1, thickness: 0.7, ior: 1.24, dispersion: 1.5,
+    attenuationColor: new Color(0x8fe3c8), attenuationDistance: 5, clearcoat: 1, clearcoatRoughness: 0.02, envMapIntensity: 0.32, specularIntensity: 0.7,
   });
-  // Real glass is dark just inside its edge, lets light out on the far side, and mirrors lamps as sharp streaks.
-  // Each lamp is placed to run along two of the N's strokes.
+  // Clear glass has hardly any colour of its own. The green light behind it comes through, gathers along the edges
+  // and glows on the side facing away from the lamps, which mirror as sharp white streaks.
   glass.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
       vec3 side = normalize(normal);
       float facing = clamp(dot(side, normalize(vViewPosition)), 0., 1.);
       float upright = dot(side, normalize(vec3(-.55, .3, .78)));
       float slanted = dot(side, normalize(vec3(.42, .62, .66)));
-      float wall = smoothstep(.72, .34, facing);
-      outgoingLight = mix(outgoingLight, vec3(.012, .16, .115), wall * .92);
-      float through = max(smoothstep(.55, .93, dot(side, normalize(vec3(.62, -.5, .6)))), .8 * smoothstep(.6, .95, dot(side, normalize(vec3(-.5, -.62, .6)))));
-      outgoingLight += vec3(.16, .62, .45) * through * .62;
-      float streak = max(smoothstep(.945, .962, upright), smoothstep(.95, .966, slanted));
-      float thin = max(smoothstep(.022, .01, abs(upright - .86)), smoothstep(.022, .01, abs(slanted - .87)));
-      outgoingLight = mix(outgoingLight, vec3(1.), clamp(streak * .92 + thin * .12, 0., 1.));
-      outgoingLight = mix(outgoingLight, vec3(.72, 1., .9), smoothstep(.3, .1, facing) * .75);
+      float wall = smoothstep(.62, .3, facing) * smoothstep(.02, .24, facing);
+      outgoingLight = mix(outgoingLight, vec3(.05, .42, .31), wall * .62);
+      float lit = max(smoothstep(.5, .95, dot(side, normalize(vec3(.62, -.5, .6)))), .7 * smoothstep(.55, .95, dot(side, normalize(vec3(-.5, -.62, .6)))));
+      outgoingLight = mix(outgoingLight, vec3(.8, 1., .93), lit * .72);
+      float streak = max(smoothstep(.95, .966, upright), smoothstep(.955, .97, slanted));
+      float thin = max(smoothstep(.02, .008, abs(upright - .87)), smoothstep(.02, .008, abs(slanted - .88)));
+      outgoingLight = mix(outgoingLight, vec3(1.), clamp(streak * .95 + thin * .22, 0., 1.));
+      outgoingLight = mix(outgoingLight, vec3(.9, 1., .97), smoothstep(.2, .04, facing) * .85);
       #include <opaque_fragment>`);
   };
   const mark = new Group();
@@ -107,7 +115,7 @@ function buildMark(detail) {
  * Draws the N and keeps it turning slowly while it is on screen.
  * `place()` says where it goes: the middle, from 0 at the top to 1, and its height as a part of the canvas.
  */
-export function startGlass(canvas, { isCalm, place }) {
+export function startGlass(canvas, { isCalm, place, isShining = false }) {
   const isPhone = matchMedia('(pointer: coarse)').matches;
   let sharpness = isPhone ? Math.min(devicePixelRatio, SHARPEST_ON_PHONE) : SHARPEST; // Drawn larger than needed on older screens, so edges stay clean.
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
@@ -123,10 +131,17 @@ export function startGlass(canvas, { isCalm, place }) {
   let [isVisible, frame, before] = [true, 0, 0];
   let pace = { frames: 0, seconds: 0 };
   let shown = '';
+  let begun = 0;
 
   const pose = (now) => {
-    mark.rotation.set(0.06 + eased.y * 0.22, -0.34 + eased.x * 0.5 + Math.sin(now / 2800) * 0.16, 0);
-    dot.position.y = DOT[1] + Math.sin(now / 1100) * 0.035;
+    // Starts in the same pose as the still picture, so nobody sees the change.
+    const time = now - begun;
+    mark.rotation.set(0.06 + eased.y * 0.22, -0.34 + eased.x * 0.5 + Math.sin(time / 2800) * 0.16, 0);
+    dot.position.y = DOT[1] + Math.sin(time / 1100) * 0.035;
+    // Lights up and settles again.
+    const shine = isShining && begun ? Math.sin(Math.PI * Math.min(1, time / SHINE_TIME)) : 0;
+    renderer.toneMappingExposure = 1 + shine * 0.7;
+    mark.scale.setScalar(1 + shine * 0.07);
     renderer.render(scene, camera);
   };
   const fit = () => {
@@ -170,6 +185,8 @@ export function startGlass(canvas, { isCalm, place }) {
   fit();
   canvas.classList.add('ready');
   if (isCalm) return;
+  begun = performance.now();
+  before = begun;
   if (!isPhone) addEventListener('pointermove', (event) => { look = { x: event.clientX / innerWidth - 0.5, y: event.clientY / innerHeight - 0.5 }; }, { passive: true });
   const watch = () => { if (isVisible && !document.hidden && !frame) { before = performance.now(); frame = requestAnimationFrame(tick); } };
   document.addEventListener('visibilitychange', watch);

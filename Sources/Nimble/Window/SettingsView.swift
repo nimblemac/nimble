@@ -108,6 +108,8 @@ private struct VoicePage: View {
                 }.labelsHidden().frame(maxWidth: 240, alignment: .trailing)
             }
             Row("Larger text", "Makes all of Nimble easier to read.") { Toggle("Larger text", isOn: $choices.isLargeText).labelsHidden().toggleStyle(.switch) }
+            Row("Sounds", "A quiet sound when Nimble listens and when it’s done.") { Toggle("Sounds", isOn: $choices.hasSounds).labelsHidden().toggleStyle(.switch) }
+            StartUpRow()
             if Notch.current != nil {
                 Row("Live in the notch", "Turn off to keep the bar near the bottom.") {
                     Toggle("Live in the notch", isOn: $choices.usesNotch).labelsHidden().toggleStyle(.switch)
@@ -119,6 +121,16 @@ private struct VoicePage: View {
         }
         .onChange(of: choices.microphone) { controller.microphoneChanged() }
         .onDisappear { if controller.isTestingVoice { controller.testVoice(false) } }
+    }
+}
+
+private struct StartUpRow: View {
+    @State private var isOn = StartUp.isOn
+    @State private var hasFailed = false
+    var body: some View {
+        Row("Open when your Mac starts", hasFailed ? StartUp.problem : "So the shortcut always works.") {
+            Toggle("Open when your Mac starts", isOn: Binding(get: { isOn }, set: { hasFailed = !StartUp.set($0); isOn = StartUp.isOn })).labelsHidden().toggleStyle(.switch)
+        }
     }
 }
 
@@ -205,6 +217,13 @@ private struct PlanPage: View {
                 if model.freeLeft != nil { Button("Start my free week") { model.go(to: .plan) }.buttonStyle(.quiet) }
                 else if model.access != .free && !isMember { Button("Manage plan", action: model.manageBilling).buttonStyle(.quiet).disabled(model.isBusy) }
             }
+            if canLeave {
+                if model.plan?.isEnding == true {
+                    Row("Changed your mind?", "Your plan goes on as before.") { Button("Keep my plan", action: model.keepPlan).buttonStyle(.quiet).disabled(model.isBusy) }
+                } else {
+                    Row("Cancel plan", "Takes a few seconds.") { Button("Cancel") { model.go(to: .leave) }.buttonStyle(.quiet).disabled(model.isBusy) }
+                }
+            }
             Row("This month", "Counted on this Mac.") {
                 VStack(alignment: .trailing, spacing: 4) {
                     Text("\(usage.requests.formatted()) AI replies\n\(usage.tokens.formatted(.number.notation(.compactName))) tokens")
@@ -216,7 +235,7 @@ private struct PlanPage: View {
                 HStack(spacing: 18) { Link("Terms") { model.openPage("terms.html") }; Link("Privacy") { model.openPage("privacy.html") } }
             }
             Row(model.email, "Your Nimble account") { Button("Log out", action: model.logOut).buttonStyle(.quiet).disabled(model.isBusy) }
-            Row("Your data", "Save a copy of what Nimble stores about you.") { Button("Save a copy", action: model.saveData).buttonStyle(.quiet) }
+            Row("Your data", "Save a copy of what Nimble stores about you.") { Button("Save a copy", action: model.saveData).buttonStyle(.quiet).disabled(model.isBusy) }
             Row("Delete account", "Ends your plan now and erases your account.") {
                 Button("Delete") { isDeleting = true }.buttonStyle(.quiet).disabled(model.isBusy)
             }
@@ -225,6 +244,11 @@ private struct PlanPage: View {
             Button("Delete", role: .destructive, action: model.deleteAccount)
             Button("Cancel", role: .cancel) {}
         } message: { Text(warning) }
+    }
+    /// Only someone who has a running plan of their own.
+    private var canLeave: Bool {
+        guard !isMember, let status = model.plan?.status else { return false }
+        return ["trialing", "active", "past_due"].contains(status)
     }
     private var offer: PlanOffer { model.plan?.offer ?? .monthly }
     private var isMember: Bool { model.plan?.isMember == true }

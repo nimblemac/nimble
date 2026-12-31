@@ -34,6 +34,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             self?.window?.orderFrontRegardless()
             NSApplication.shared.activate()
         }
+        controller.onQuiet = { [weak self] in
+            guard model.isReviewDue else { return }
+            model.askForReview()
+            self?.openWindow()
+        }
         makeBar(controller)
         addMenus()
         if !HotKeys.install(talk: { [weak self] in self?.showBar(); controller.toggleListening() }, stop: controller.stop,
@@ -41,7 +46,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             keepAskingForShortcut(model)
         }
         model.keepChecking()
-        if model.page == .settings { showBar() } else { openWindow() }
+        if model.page == .settings || isOpenedByMac { showBar() } else { openWindow() }
+    }
+
+    /// Opened at startup, not by the person, so no window gets in their way.
+    private var isOpenedByMac: Bool {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        return event?.eventID == AEEventID(kAEOpenApplication) && event?.paramDescriptor(forKeyword: AEKeyword(keyAEPropData))?.enumCodeValue == OSType(keyAELaunchedAsLogInItem)
     }
 
     /// Tries for a few seconds, then moves to a spare shortcut and says so. The page that opens is where it can be changed.

@@ -16,6 +16,7 @@ struct UpdateCard: View {
                     Button(model.isUpdating ? "Updating…" : "Download update", action: model.installUpdate)
                         .buttonStyle(.main).keyboardShortcut(.defaultAction).disabled(model.isUpdating)
                     if !model.updateProblem.isEmpty { Link("Get it from the website", action: model.getUpdate) }
+                    else { Link("What’s new") { model.openPage("whats-new/") } }
                 }.padding(.top, 8)
                 if !model.updateProblem.isEmpty {
                     Text(model.updateProblem).font(Brand.strong).foregroundStyle(Brand.problem).fixedSize(horizontal: false, vertical: true)

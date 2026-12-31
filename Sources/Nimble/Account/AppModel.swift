@@ -6,7 +6,7 @@ import Observation
 @MainActor @Observable
 final class AppModel {
     enum Page: Equatable {
-        case welcome, goal, source, textSize, practice, signUp, logIn, forgot, code(String, AccountService.CodeKind), newPassword
+        case welcome, goal, source, work, textSize, startUp, review, leave, practice, signUp, logIn, forgot, code(String, AccountService.CodeKind), newPassword
         case permission(Permission), plan, connect, ready, settings
     }
     enum Tab: String, CaseIterable { case home = "Home", ideas = "What you can say", ai = "Your AI", voice = "Voice and shortcuts", privacy = "Privacy and safety", plan = "Plan and usage", developer = "Developer" }
@@ -93,6 +93,8 @@ final class AppModel {
         var facts = SetupStep.Facts()
         facts.hasGoal = Preferences.shared.hasGoal
         facts.hasSource = Preferences.shared.hasSource
+        facts.hasWork = Preferences.shared.hasWork
+        facts.hasStartUp = Preferences.shared.hasStartUp
         facts.hasTextSize = Preferences.shared.hasTextSize
         facts.hasTried = Preferences.shared.hasTried
         facts.hasUsedFree = access != .none || Preferences.shared.free.isFinished
@@ -107,6 +109,8 @@ final class AppModel {
         case .welcome: return .welcome
         case .goal: return .goal
         case .source: return .source
+        case .work: return .work
+        case .startUp: return .startUp
         case .textSize: return .textSize
         case .microphone: return .permission(.microphone)
         case .practice: return .practice
@@ -124,6 +128,8 @@ final class AppModel {
         switch page {
         case .goal: SetupStep.goal.progress
         case .source: SetupStep.source.progress
+        case .work: SetupStep.work.progress
+        case .startUp: SetupStep.startUp.progress
         case .textSize: SetupStep.textSize.progress
         case .permission(.microphone): SetupStep.microphone.progress
         case .practice: SetupStep.practice.progress
@@ -137,7 +143,13 @@ final class AppModel {
     }
 
     func choose(_ goal: Goal) { Preferences.shared.choose(goal); go(to: .source) }
-    func heard(from place: HeardFrom?) { Preferences.shared.heard(from: place); go(to: .textSize) }
+    func heard(from place: HeardFrom?) { Preferences.shared.heard(from: place); go(to: .work) }
+    func does(_ work: Work?) { Preferences.shared.does(work); go(to: .textSize) }
+    func choose(startsWithMac: Bool) {
+        if startsWithMac, !StartUp.set(true) { problem = StartUp.problem; return }
+        Preferences.shared.hasStartUp = true
+        moveOn()
+    }
     func choose(isLargeText: Bool) { Preferences.shared.isLargeText = isLargeText; moveOn() }
     func finishPractice() { Preferences.shared.hasTried = true; moveOn() }
     func finishSetup() { Preferences.shared.hasFinishedSetup = true; moveOn(); onReady() }
@@ -189,7 +201,7 @@ final class AppModel {
     func signUp(_ typed: String, _ password: String, acceptsTerms: Bool, isAdult: Bool) {
         guard let email = SignUpRules.cleanEmail(typed) else { problem = "Check your email address."; return }
         if let weak = SignUpRules.problem(with: password, email: email) { problem = weak; return }
-        guard let consent = SignUpConsent(terms: Self.termsVersion, acceptsTerms: acceptsTerms, isAdult: isAdult, heardFrom: Preferences.shared.heardFrom) else {
+        guard let consent = SignUpConsent(terms: Self.termsVersion, acceptsTerms: acceptsTerms, isAdult: isAdult, answers: Preferences.shared.answers) else {
             problem = SignUpRules.missingTick(acceptsTerms: acceptsTerms, isAdult: isAdult) ?? ""
             return
         }
@@ -213,7 +225,9 @@ final class AppModel {
         guard let code = SignUpRules.cleanCode(typed) else { problem = "Type the 6 digits from the email."; return }
         run { [self] in
             try await account.confirm(code, email: email, kind: kind)
-            if kind == .recovery { go(to: .newPassword) } else { try await afterLogIn() }
+            if kind == .recovery { return go(to: .newPassword) }
+            try await afterLogIn()
+            Task { await account.sayHello() }
         }
     }
 
@@ -286,16 +300,58 @@ final class AppModel {
     func openPage(_ name: String) { NSWorkspace.shared.open(AppSetup.current.site.appending(path: name)) }
 
     /// Saves a copy of what Nimble stores about them, wherever they choose.
-    func saveData() {
+    func saveData() { run { [self] in saveData(with: try await account.feedback()) } }
+
+    private func saveData(with feedback: Feedback) {
         let choices = Preferences.shared, usage = Usage.thisMonth
-        let settings = ["shortcut": choices.shortcut.name, "goal": choices.goal.rawValue, "heardFrom": choices.heardFrom?.rawValue ?? "not said",
+        let settings = ["shortcut": choices.shortcut.name, "goal": choices.goal.rawValue, "heardFrom": choices.heardFrom?.rawValue ?? "not said", "work": choices.work?.rawValue ?? "not said", "largerText": choices.isLargeText ? "on" : "off",
                         "pictures": choices.allowsPictures ? "on" : "off", "asksBeforeEveryStep": choices.asksEveryTime ? "on" : "off",
                         "connectedAI": connection?.provider.name ?? "none"]
-        let copy = DataCopy(email: email, plan: plan, settings: settings, aiRepliesThisMonth: usage.requests, aiTokensThisMonth: usage.tokens, savedAt: .now)
+        let copy = DataCopy(email: email, plan: plan, settings: settings, aiRepliesThisMonth: usage.requests, aiTokensThisMonth: usage.tokens, feedback: feedback, savedAt: .now)
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "Nimble data.json"
         guard panel.runModal() == .OK, let place = panel.url else { return }
         do { try copy.file().write(to: place, options: .atomic); problem = ""; note = "Saved." } catch { problem = "That couldn't be saved there. Pick another place." }
+    }
+
+    // MARK: Leaving
+
+    /// Saves why, and says whether the half price offer is open to them.
+    func leave(because reason: CancelReason?, then show: @escaping (_ hasOffer: Bool) -> Void) {
+        run { [self] in show(try await account.leave(.why, reason: reason).hasOffer) }
+    }
+    func takeOffer() { changePlan(.offer, "Done. Your next 3 payments are half price.") }
+    func cancelPlan() {
+        let day = (plan?.periodEnd ?? plan?.trialEnd)?.formatted(date: .long, time: .omitted)
+        changePlan(.cancel, day.map { "Cancelled. You can use Nimble until \($0)." } ?? "Cancelled.")
+    }
+    func keepPlan() { changePlan(.keep, "Welcome back. Your plan goes on.") }
+
+    private func changePlan(_ step: AccountService.LeaveStep, _ done: String) {
+        run { [self] in
+            _ = try await account.leave(step)
+            go(to: .settings)
+            tab = .plan
+            note = done
+            Task { // Stripe tells our server a moment later.
+                try? await Task.sleep(for: Self.checkEvery)
+                if (try? await account.refreshPlan()) != nil { read() }
+            }
+        }
+    }
+
+    // MARK: Review
+
+    /// Asked once, when Nimble has just gone quiet.
+    var isReviewDue: Bool { page == .settings && !email.isEmpty && ReviewTime.isDue(commands: Preferences.shared.commandsDone, hasAsked: Preferences.shared.hasAskedReview) }
+    func askForReview() { Preferences.shared.hasAskedReview = true; go(to: .review) }
+    func send(_ review: Review) {
+        run { [self] in
+            try await account.send(review)
+            go(to: .settings)
+            tab = .home
+            note = "Thank you!"
+        }
     }
 
     func checkPlan() { run { [self] in try await self.afterLogIn() } }

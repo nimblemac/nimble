@@ -31,7 +31,15 @@ final class Preferences {
     /// Free commands used before there is a plan.
     var free: FreeCommands { didSet { store.set(free.used, forKey: "freeUsed") } }
     var isLargeText: Bool { didSet { store.set(isLargeText, forKey: "largeText"); hasTextSize = true } }
+    var hasSounds: Bool { didSet { store.set(hasSounds, forKey: "sounds") } }
+    /// Whether they have answered if Nimble should open with the Mac.
+    var hasStartUp: Bool { didSet { store.set(hasStartUp, forKey: "hasStartUp") } }
+    var hasWon: Bool { didSet { store.set(hasWon, forKey: "hasWon") } }
+    var commandsDone: Int { didSet { store.set(commandsDone, forKey: "commandsDone") } }
+    var hasAskedReview: Bool { didSet { store.set(hasAskedReview, forKey: "hasAskedReview") } }
     private(set) var hasTextSize: Bool
+    private(set) var hasWork: Bool
+    private(set) var work: Work?
     private(set) var hasSource: Bool
     private(set) var heardFrom: HeardFrom?
     private(set) var hasGoal: Bool
@@ -48,6 +56,13 @@ final class Preferences {
         hasFinishedSetup = store.bool(forKey: "hasFinishedSetup")
         free = FreeCommands(used: store.integer(forKey: "freeUsed"))
         isLargeText = store.bool(forKey: "largeText")
+        hasSounds = store.object(forKey: "sounds") as? Bool ?? true
+        hasStartUp = store.bool(forKey: "hasStartUp")
+        hasWon = store.bool(forKey: "hasWon")
+        commandsDone = store.integer(forKey: "commandsDone")
+        hasAskedReview = store.bool(forKey: "hasAskedReview")
+        work = store.string(forKey: "work").flatMap(Work.init)
+        hasWork = store.object(forKey: "work") != nil
         hasTextSize = store.object(forKey: "largeText") != nil
         heardFrom = store.string(forKey: "heardFrom").flatMap(HeardFrom.init)
         hasSource = store.object(forKey: "heardFrom") != nil
@@ -69,6 +84,14 @@ final class Preferences {
         hasSource = true
         store.set(place?.rawValue ?? "", forKey: "heardFrom")
     }
+
+    func does(_ new: Work?) {
+        work = new
+        hasWork = true
+        store.set(new?.rawValue ?? "", forKey: "work")
+    }
+
+    var answers: SetupAnswers { SetupAnswers(goal: hasGoal ? goal : nil, heardFrom: heardFrom, work: work, hasLargeText: hasTextSize ? isLargeText : nil) }
 
     /// Keeps the old shortcut if another app already owns the new one.
     func use(_ new: Shortcut) -> Bool {

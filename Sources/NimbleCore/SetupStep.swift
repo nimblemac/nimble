@@ -1,9 +1,9 @@
 /// The order of getting started: a few quick questions, an account, then 10 free commands. The plan and the AI come after those.
 public enum SetupStep: Equatable, Sendable {
-    case welcome, goal, source, textSize, signUp, microphone, practice, control, plan, connect, pictures, ready, done
+    case welcome, goal, source, work, textSize, signUp, microphone, practice, control, startUp, plan, connect, pictures, ready, done
 
     public struct Facts: Sendable {
-        public var hasGoal = false, hasSource = false, hasTextSize = false, hasTried = false, hasUsedFree = false
+        public var hasGoal = false, hasSource = false, hasWork = false, hasTextSize = false, hasTried = false, hasUsedFree = false, hasStartUp = false
         public var hasAccount = false, hasPlan = false, hasAI = false, hasFinished = false
         public var canHear = false, canClick = false, canSee = false
         public init() {}
@@ -18,6 +18,7 @@ public enum SetupStep: Equatable, Sendable {
         if facts.hasFinished || facts.hasTried { return .signUp } // They know Nimble already and only logged out.
         if !facts.hasGoal { return .welcome }
         if !facts.hasSource { return .source }
+        if !facts.hasWork { return .work }
         return facts.hasTextSize ? .signUp : .textSize
     }
 
@@ -25,6 +26,7 @@ public enum SetupStep: Equatable, Sendable {
         if !facts.canHear { return .microphone }
         if !facts.hasTried && !facts.hasPlan { return .practice }
         if !facts.canClick { return .control }
+        if !facts.hasStartUp && !facts.hasFinished { return .startUp }
         if !facts.hasPlan { return facts.hasUsedFree ? .plan : .done } // Home first. The card only after the free commands.
         if !facts.hasAI { return .connect }
         if !facts.canSee { return .pictures } // Only the AI ever needs pictures.
@@ -32,7 +34,7 @@ public enum SetupStep: Equatable, Sendable {
     }
 
     /// The line at the top fills up twice: once on the way to the free commands, once after the plan has started.
-    private static let toHome: [SetupStep] = [.goal, .source, .textSize, .signUp, .microphone, .practice, .control]
+    private static let toHome: [SetupStep] = [.goal, .source, .work, .textSize, .signUp, .microphone, .practice, .control, .startUp]
     private static let afterPlan: [SetupStep] = [.connect, .pictures, .ready]
 
     /// How far along the line at the top is. Nil hides it.
@@ -44,7 +46,7 @@ public enum SetupStep: Equatable, Sendable {
     }
 }
 
-/// What someone wants help with first. It only picks which examples they see, and stays on this Mac.
+/// What someone wants help with first. It picks which examples they see, and is saved with the account.
 public enum Goal: String, CaseIterable, Sendable {
     case everyday, booking, messages, fun
 

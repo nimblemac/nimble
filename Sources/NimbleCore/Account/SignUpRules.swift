@@ -38,14 +38,24 @@ public enum SignUpRules {
 public struct SignUpConsent: Encodable, Equatable, Sendable {
     public let terms: String
     private let isAdult: Bool
-    private let heardFrom: HeardFrom?
+    private let answers: SetupAnswers
 
-    private enum CodingKeys: String, CodingKey { case terms = "accepted_terms", isAdult = "confirmed_adult", heardFrom = "heard_from" }
+    private enum CodingKeys: String, CodingKey { case terms = "accepted_terms", isAdult = "confirmed_adult", goal, heardFrom = "heard_from", work, hasLargeText = "larger_text" }
 
-    public init?(terms: String, acceptsTerms: Bool, isAdult: Bool, heardFrom: HeardFrom? = nil) {
+    public init?(terms: String, acceptsTerms: Bool, isAdult: Bool, answers: SetupAnswers = .init()) {
         guard SignUpRules.missingTick(acceptsTerms: acceptsTerms, isAdult: isAdult) == nil else { return nil }
         self.terms = terms
         self.isAdult = isAdult
-        self.heardFrom = heardFrom
+        self.answers = answers
+    }
+
+    public func encode(to encoder: Encoder) throws {
+        var box = encoder.container(keyedBy: CodingKeys.self)
+        try box.encode(terms, forKey: .terms)
+        try box.encode(isAdult, forKey: .isAdult)
+        try box.encodeIfPresent(answers.goal?.rawValue, forKey: .goal)
+        try box.encodeIfPresent(answers.heardFrom, forKey: .heardFrom)
+        try box.encodeIfPresent(answers.work, forKey: .work)
+        try box.encodeIfPresent(answers.hasLargeText, forKey: .hasLargeText)
     }
 }

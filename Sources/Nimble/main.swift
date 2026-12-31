@@ -317,9 +317,9 @@ if let flag = CommandLine.arguments.firstIndex(of: "--screens"), CommandLine.arg
     do {
     let folder = URL(fileURLWithPath: CommandLine.arguments[flag + 1]), hub = AIHub()
     let model = AppModel(hub: hub, account: AccountService()), controller = Controller(catalog: .scan(), hub: hub)
-    let pages: [(String, AppModel.Page)] = [("1-welcome", .welcome), ("2-goal", .goal), ("2b-source", .source), ("2c-text", .textSize), ("3-microphone", .permission(.microphone)), ("4-practice", .practice),
+    let pages: [(String, AppModel.Page)] = [("1-welcome", .welcome), ("2-goal", .goal), ("2b-source", .source), ("2c-work", .work), ("2d-text", .textSize), ("3-microphone", .permission(.microphone)), ("4-practice", .practice),
                                             ("5c-signup", .signUp), ("6-control", .permission(.control)), ("7-pictures", .permission(.pictures)),
-                                            ("8-plan", .plan), ("9-connect", .connect), ("10-ready", .ready), ("12-settings", .settings)]
+                                            ("7b-startup", .startUp), ("7c-review", .review), ("7d-leave", .leave), ("8-plan", .plan), ("9-connect", .connect), ("10-ready", .ready), ("12-settings", .settings)]
     let host = NSHostingView(rootView: MainView(model: model, controller: controller))
     let window = NSWindow(contentRect: .init(x: -4000, y: 0, width: 900, height: 720), styleMask: [.borderless], backing: .buffered, defer: false)
     window.contentView = host
@@ -346,7 +346,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--screens"), CommandLine.arg
     window.setFrameOrigin(.init(x: 60, y: 60)) // Web views only draw while they are on the screen.
     window.orderFrontRegardless()
     func webView(in view: NSView) -> WKWebView? { view as? WKWebView ?? view.subviews.lazy.compactMap { webView(in: $0) }.first }
-    for (name, page) in [("13-welcome-glass", AppModel.Page.welcome), ("13-home-glass", .settings)] {
+    for (name, page) in [("13-welcome-glass", AppModel.Page.welcome)] {
         model.isMenuOpen = false
         model.go(to: page)
         try await Task.sleep(for: .seconds(4))

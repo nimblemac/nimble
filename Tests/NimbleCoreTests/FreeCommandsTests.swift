@@ -30,8 +30,18 @@ private let parser = CommandParser(appNames: ["Notes", "Calculator", "Safari", "
 }
 
 @Test func whereTheyHeardIsSavedOnlyWhenTheySaidSo() throws {
-    let said = try #require(SignUpConsent(terms: "t", acceptsTerms: true, isAdult: true, heardFrom: .tiktok))
+    let said = try #require(SignUpConsent(terms: "t", acceptsTerms: true, isAdult: true, answers: SetupAnswers(heardFrom: .tiktok)))
     let quiet = try #require(SignUpConsent(terms: "t", acceptsTerms: true, isAdult: true))
     #expect(String(decoding: try JSONEncoder().encode(said), as: UTF8.self).contains("\"heard_from\":\"tiktok\""))
     #expect(!String(decoding: try JSONEncoder().encode(quiet), as: UTF8.self).contains("heard_from"))
+}
+
+/// Everything the website's questions page says works without an AI.
+@Test(arguments: ["open Notes", "check my email", "write an email", "find hotels in Rome", "turn the volume down", "move this to the left", "move this to the right", "scroll down",
+                  "open YouTube", "open nimblemac dot com", "search the web for pasta recipes", "search YouTube for jazz", "full screen", "center window", "pause the music", "next song",
+                  "turn it up", "louder", "mute", "show numbers", "click five", "take a screenshot", "open Bluetooth settings", "open sound settings", "open my downloads", "open my documents",
+                  "open my pictures", "directions to the airport", "what’s the weather tomorrow?", "open Notes and move window left", "stop", "undo", "type hello there"])
+func theQuestionsPageOnlyPromisesWhatWorks(_ phrase: String) {
+    let parser = CommandParser(appNames: ["Notes", "Mail", "Calendar"])
+    guard case .local = parser.parse(phrase) else { Issue.record("\(phrase) needs an AI"); return }
 }

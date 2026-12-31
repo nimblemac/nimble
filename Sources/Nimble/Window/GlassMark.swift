@@ -3,6 +3,8 @@ import WebKit
 
 /// The website's own glass N and green light, loaded from inside the app. It has no internet access.
 struct GlassMark: NSViewRepresentable {
+    /// Lights up for a moment when it appears.
+    var isShining = false
     static var page: URL? { Bundle.main.url(forResource: "mark", withExtension: "html") }
 
     final class Guard: NSObject, WKNavigationDelegate {
@@ -19,7 +21,7 @@ struct GlassMark: NSViewRepresentable {
         view.navigationDelegate = context.coordinator
         view.setValue(false, forKey: "drawsBackground")
         view.setAccessibilityElement(false)
-        if let page = Self.page { view.loadFileURL(page, allowingReadAccessTo: page.deletingLastPathComponent()) }
+        if let page = Self.page { view.loadFileURL(isShining ? URL(string: "#shine", relativeTo: page)?.absoluteURL ?? page : page, allowingReadAccessTo: page.deletingLastPathComponent()) }
         return view
     }
     func updateNSView(_ view: WKWebView, context: Context) {}

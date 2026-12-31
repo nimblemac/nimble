@@ -22,7 +22,7 @@ struct GoalStep: View {
     let model: AppModel
     @State private var picked: Goal? = Preferences.shared.hasGoal ? Preferences.shared.goal : nil
     var body: some View {
-        StepPage(title: "What would you like help with?", model: model, onBack: { model.go(to: .welcome) }) {
+        StepPage(title: "What would you like help with?", detail: "Your answers are saved with your account. They help us make Nimble better.", model: model, onBack: { model.go(to: .welcome) }) {
             VStack(spacing: 10) {
                 ForEach(Goal.allCases, id: \.self) { goal in
                     Choice(title: goal.title, detail: "“\(goal.examples[0])”", isPicked: picked == goal) { picked = goal }
@@ -38,7 +38,7 @@ struct SourceStep: View {
     let model: AppModel
     @State private var picked = Preferences.shared.heardFrom
     var body: some View {
-        StepPage(title: "Where did you hear about Nimble?", detail: "It’s saved with your account.", model: model, onBack: { model.go(to: .goal) }) {
+        StepPage(title: "Where did you hear about Nimble?", detail: "You can skip this one.", model: model, onBack: { model.go(to: .goal) }) {
             VStack(spacing: 10) {
                 ForEach(HeardFrom.allCases, id: \.self) { place in Choice(title: place.title, isPicked: picked == place) { picked = place } }
             }
@@ -49,11 +49,26 @@ struct SourceStep: View {
     }
 }
 
+struct WorkStep: View {
+    let model: AppModel
+    @State private var picked = Preferences.shared.work
+    var body: some View {
+        StepPage(title: "What do you do?", detail: "You can skip this one.", model: model, onBack: { model.go(to: .source) }) {
+            VStack(spacing: 10) {
+                ForEach(Work.allCases, id: \.self) { item in Choice(title: item.title, isPicked: picked == item) { picked = item } }
+            }
+        } buttons: {
+            Link("Skip") { model.does(nil) }
+            Button("Next") { model.does(picked) }.buttonStyle(.main).keyboardShortcut(.defaultAction).disabled(picked == nil)
+        }
+    }
+}
+
 struct TextSizeStep: View {
     let model: AppModel
     @State private var isLarge = Preferences.shared.isLargeText
     var body: some View {
-        StepPage(title: "Which text is easier to read?", detail: "You can change it later in the menu.", model: model, onBack: { model.go(to: .source) }) {
+        StepPage(title: "Which text is easier to read?", detail: "You can change it later in the menu.", model: model, onBack: { model.go(to: .work) }) {
             VStack(spacing: 10) {
                 option("Normal text", size: 17, isLargeOption: false)
                 option("Larger text", size: 24, isLargeOption: true)
@@ -74,23 +89,33 @@ struct PracticeStep: View {
     let controller: Controller
 
     var body: some View {
-        StepPage(title: controller.hasPracticed ? "It worked." : "Say “open Notes”", detail: detail, model: model) {
-            if !controller.hasPracticed { Listening(controller: controller) }
-        } buttons: {
-            if controller.hasPracticed {
-                Button("Next", action: model.finishPractice).buttonStyle(.main).keyboardShortcut(.defaultAction)
-            } else {
-                Link("Skip", action: model.finishPractice)
-                if controller.mode == .off { Button("Start listening", action: controller.toggleListening).buttonStyle(.main) }
-            }
-        }
+        Group { if controller.hasPracticed { FirstWin(model: model) } else { practice } }
         .onAppear { controller.practice(true) }
         .onDisappear { controller.practice(false) }
     }
 
-    private var detail: String {
-        if controller.hasPracticed { return "You said it, and your Mac did it. Everything in Nimble works like that." }
-        return controller.mode == .off ? "Press Start listening, then say it out loud." : "I’m listening. Say it out loud."
+    private var practice: some View {
+        StepPage(title: "Say “open Notes”", detail: controller.mode == .off ? "Press Start listening, then say it out loud." : "I’m listening. Say it out loud.", model: model) {
+            Listening(controller: controller)
+        } buttons: {
+            Link("Skip", action: model.finishPractice)
+            if controller.mode == .off { Button("Start listening", action: controller.toggleListening).buttonStyle(.main) }
+        }
+    }
+}
+
+/// Once, for the very first thing that works: the N lights up.
+struct FirstWin: View {
+    let model: AppModel
+    var body: some View {
+        ZStack(alignment: .bottom) {
+            if GlassMark.page != nil { GlassMark(isShining: true).accessibilityHidden(true) } else { Glow() }
+            VStack(spacing: 0) {
+                Text("It worked!").font(Brand.headline).tracking(-1.6).accessibilityAddTraits(.isHeader)
+                Text("You said it, and your Mac did it.").foregroundStyle(Brand.soft).padding(.top, 14)
+                Button("Next", action: model.finishPractice).buttonStyle(.main).keyboardShortcut(.defaultAction).padding(.top, 22)
+            }.padding(.horizontal, 40).padding(.bottom, 64)
+        }
     }
 }
 
@@ -108,10 +133,12 @@ private struct Listening: View {
 
 /// What to say, sorted by what it's for. Two columns of small glass cards, so nothing is a long list.
 struct IdeaList: View {
+    var narrowest = 250.0
+    var withAI = "With your AI"
     var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 250), spacing: 14, alignment: .top)], spacing: 14) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: narrowest), spacing: 14, alignment: .top)], spacing: 14) {
             ForEach(Ideas.instant) { group in IdeaCard(icon: group.icon, title: group.title, phrases: group.phrases) }
-            IdeaCard(icon: "sparkles", title: "With your AI", phrases: Array(Ideas.needsAI.prefix(3)))
+            IdeaCard(icon: "sparkles", title: withAI, phrases: Array(Ideas.needsAI.prefix(3)))
         }
     }
 }
