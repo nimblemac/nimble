@@ -71,10 +71,8 @@ final class Executor {
         // Return in a one-line box searches or moves on. In a big text box it may send a message.
         let isHarmless = ["AXTextField", "AXComboBox", "AXPopUpButton"].contains(field?.role)
         let target = try await findTarget(command, isFromAI: isFromAI)
-        if isFromAI {
-            try refusePrivate(command, target, field)
-            try refuseWrongKind(command, target)
-        }
+        try refusePrivate(command, target, field, isFromAI: isFromAI)
+        if isFromAI { try refuseWrongKind(command, target) }
         let spot = controlUnder(command)
         let policy = RiskPolicy(frontmostBundleID: app?.bundleIdentifier, isFromAI: isFromAI, isReturnHarmless: isHarmless,
                                 asksEveryTime: Preferences.shared.asksEveryTime, control: Self.kind((target ?? spot)?.role), request: request)
@@ -135,15 +133,16 @@ final class Executor {
         if let target, !allowed.contains(target.role) { throw ActionError(message: "That isn't a box you can fill. Click it instead.") }
     }
 
-    /// Card details and passwords are always left to the person.
+    /// Card details and passwords are always typed by hand, also when the person says them out loud.
     private func refusePrivate(_ command: Command, _ target: ScreenElement?,
-                               _ field: (ref: AXUIElement, role: String, label: String)?) throws {
+                               _ field: (ref: AXUIElement, role: String, label: String)?, isFromAI: Bool) throws {
         let isPrivate = switch command {
         case .fill, .choose: target.map { ScreenReader.isPrivate($0.ref, $0.label + " " + $0.near) } ?? false
         case .type: field.map { ScreenReader.isPrivate($0.ref, $0.label) } ?? false
         default: false
         }
-        if isPrivate { throw ActionError(message: "This is a private field, so the person must fill it in. Stop and tell them.") }
+        guard isPrivate else { return }
+        throw ActionError(message: isFromAI ? "This is a private field, so the person must fill it in. Stop and tell them." : "That's a private field. Type it yourself.")
     }
 
     /// The real control under a picture click, not just how the AI described it.

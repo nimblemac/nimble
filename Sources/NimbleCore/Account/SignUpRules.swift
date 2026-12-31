@@ -21,8 +21,29 @@ public enum SignUpRules {
         return nil
     }
 
+    /// What they still have to tick before an account can be made, or nil.
+    public static func missingTick(acceptsTerms: Bool, isAdult: Bool) -> String? {
+        if !acceptsTerms { return "Tick the box to accept the terms first." }
+        return isAdult ? nil : "Tick the box to say you're 18 or older first."
+    }
+
     public static func cleanCode(_ text: String) -> String? {
         let digits = text.filter { $0.isASCII && $0.isNumber }
         return digits.count == codeLength ? digits : nil
+    }
+}
+
+/// What they agreed to, saved with the account. It only exists when both boxes were ticked, so sign-up can't skip them.
+/// The website sends the same two values.
+public struct SignUpConsent: Encodable, Equatable, Sendable {
+    public let terms: String
+    private let isAdult: Bool
+
+    private enum CodingKeys: String, CodingKey { case terms = "accepted_terms", isAdult = "confirmed_adult" }
+
+    public init?(terms: String, acceptsTerms: Bool, isAdult: Bool) {
+        guard SignUpRules.missingTick(acceptsTerms: acceptsTerms, isAdult: isAdult) == nil else { return nil }
+        self.terms = terms
+        self.isAdult = isAdult
     }
 }

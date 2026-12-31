@@ -42,6 +42,23 @@ private func plan(_ status: String, trialDays: Double? = nil) -> Subscription {
     #expect(SignUpRules.cleanCode(" 123 456") == "123456" && SignUpRules.cleanCode("12345") == nil)
 }
 
+@Test func onlyAdultsWhoAcceptTheTermsCanSignUp() {
+    #expect(SignUpConsent(terms: "2026-12-31", acceptsTerms: true, isAdult: true) != nil)
+    #expect(SignUpConsent(terms: "2026-12-31", acceptsTerms: true, isAdult: false) == nil)
+    #expect(SignUpConsent(terms: "2026-12-31", acceptsTerms: false, isAdult: true) == nil)
+    #expect(SignUpRules.missingTick(acceptsTerms: true, isAdult: true) == nil)
+    #expect(SignUpRules.missingTick(acceptsTerms: false, isAdult: true)?.contains("terms") == true)
+    #expect(SignUpRules.missingTick(acceptsTerms: true, isAdult: false)?.contains("18 or older") == true)
+}
+
+/// The website sends the same two values, and `true` has to be a real true, not text.
+@Test func consentIsSentLikeTheWebsiteSendsIt() throws {
+    let consent = try #require(SignUpConsent(terms: "2026-12-31", acceptsTerms: true, isAdult: true))
+    let encoder = JSONEncoder()
+    encoder.outputFormatting = .sortedKeys
+    #expect(String(decoding: try encoder.encode(consent), as: UTF8.self) == #"{"accepted_terms":"2026-12-31","confirmed_adult":true}"#)
+}
+
 @Test func comparesVersionsByNumber() {
     #expect(Release.isNewer("1.10", than: "1.9") && !Release.isNewer("1.0", than: "1.0"))
 }

@@ -9,13 +9,13 @@ enum FlowCheck {
         let first = UUID().uuidString, second = UUID().uuidString // Made up on every run, never shown.
         defer { Vault.Item.allCases.forEach { try? vault.remove($0) } }
 
-        check("sign-up asks for a code", try await account.signUp(email: email, password: first, terms: "test"))
+        check("sign-up asks for a code", try await account.signUp(email: email, password: first, consent: consent()))
         check("not signed in before the code", account.savedSession() == nil)
         check("log in needs a confirmed email", await fails(.notConfirmed) { try await account.logIn(email: email, password: first) })
         check("wrong code is refused", await fails(.wrongCode) { try await account.confirm("000000", email: email, kind: .signup) })
         try await account.confirm(PreviewServer.code, email: email, kind: .signup)
         check("signed in after the code", account.savedSession()?.email == email)
-        check("same email can't sign up twice", await fails(.alreadyExists) { _ = try await account.signUp(email: email, password: first, terms: "test") })
+        check("same email can't sign up twice", await fails(.alreadyExists) { _ = try await account.signUp(email: email, password: first, consent: consent()) })
         check("no plan yet", try await account.refreshPlan().plan == nil)
         check("checkout opens Stripe", try await account.checkoutPage(.yearly).host() == "checkout.stripe.com")
         let checked = try await account.refreshPlan()
@@ -40,9 +40,14 @@ enum FlowCheck {
     /// Leaves the preview signed in, so the later pages can be looked at.
     static func signInPreview() async throws {
         let account = AccountService()
-        _ = try await account.signUp(email: "tester@example.com", password: UUID().uuidString, terms: "test")
+        _ = try await account.signUp(email: "tester@example.com", password: UUID().uuidString, consent: consent())
         try await account.confirm(PreviewServer.code, email: "tester@example.com", kind: .signup)
         _ = try await account.refreshPlan()
+    }
+
+    private static func consent() throws -> SignUpConsent {
+        guard let consent = SignUpConsent(terms: "test", acceptsTerms: true, isAdult: true) else { throw AccountService.Problem.server }
+        return consent
     }
 
     private static func check(_ name: String, _ isRight: Bool) { print(isRight ? "ok  " : "FAIL", name) }

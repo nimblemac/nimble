@@ -149,14 +149,17 @@ final class AppModel {
     // MARK: Account
 
     /// The day the current terms on the website were published.
-    private static let termsVersion = "2026-12-30"
+    private static let termsVersion = "2026-12-31"
 
-    func signUp(_ typed: String, _ password: String, acceptsTerms: Bool) {
+    func signUp(_ typed: String, _ password: String, acceptsTerms: Bool, isAdult: Bool) {
         guard let email = SignUpRules.cleanEmail(typed) else { problem = "Check your email address."; return }
         if let weak = SignUpRules.problem(with: password, email: email) { problem = weak; return }
-        guard acceptsTerms else { problem = "Tick the box to accept the terms first."; return }
+        guard let consent = SignUpConsent(terms: Self.termsVersion, acceptsTerms: acceptsTerms, isAdult: isAdult) else {
+            problem = SignUpRules.missingTick(acceptsTerms: acceptsTerms, isAdult: isAdult) ?? ""
+            return
+        }
         run { [self] in
-            if try await account.signUp(email: email, password: password, terms: Self.termsVersion) { go(to: .code(email, .signup)) } else { try await afterLogIn() }
+            if try await account.signUp(email: email, password: password, consent: consent) { go(to: .code(email, .signup)) } else { try await afterLogIn() }
         }
     }
 

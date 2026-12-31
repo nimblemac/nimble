@@ -16,16 +16,20 @@ struct SignUpStep: View {
     @State private var email = ""
     @State private var password = ""
     @State private var acceptsTerms = false
+    @State private var isAdult = false
     var body: some View {
         VStack(alignment: .leading, spacing: 24) {
             Heading("Save your Nimble.")
             Text("Now let it do the rest of your Mac, too.").foregroundStyle(Brand.dim)
             Field(label: "Email", text: $email, kind: .username)
             Field(label: "Password, \(SignUpRules.shortestPassword) characters or more", text: $password, isSecret: true, kind: .newPassword, onSubmit: go)
-            HStack(spacing: 10) {
-                Toggle("I accept the terms", isOn: $acceptsTerms).toggleStyle(.checkbox)
-                Link("Terms") { model.openPage("terms.html") }.accessibilityLabel("Read the terms")
-                Link("Privacy") { model.openPage("privacy.html") }.accessibilityLabel("Read the privacy policy")
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 10) {
+                    Toggle("I accept the terms", isOn: $acceptsTerms).toggleStyle(.checkbox)
+                    Link("Terms") { model.openPage("terms.html") }.accessibilityLabel("Read the terms")
+                    Link("Privacy") { model.openPage("privacy.html") }.accessibilityLabel("Read the privacy policy")
+                }
+                Toggle("I'm 18 or older", isOn: $isAdult).toggleStyle(.checkbox)
             }.font(Brand.font(15))
             HStack(spacing: 24) {
                 NextButton(title: "Continue", model: model, action: go)
@@ -33,7 +37,7 @@ struct SignUpStep: View {
             }
         }
     }
-    private func go() { model.signUp(email, password, acceptsTerms: acceptsTerms) }
+    private func go() { model.signUp(email, password, acceptsTerms: acceptsTerms, isAdult: isAdult) }
 }
 
 struct LogInStep: View {

@@ -35,7 +35,7 @@ actor AccountService {
         struct User: Decodable { let id: String; let email: String? }
         let access_token: String, refresh_token: String, expires_in: Double, user: User
     }
-    private struct SignUp: Encodable { let email: String, password: String, data: [String: String] }
+    private struct SignUp: Encodable { let email: String, password: String, data: SignUpConsent }
     private struct Envelope: Decodable {
         struct Link: Decodable { let url: String? }
         let success: Bool; let data: Link?
@@ -57,9 +57,9 @@ actor AccountService {
     // MARK: Account
 
     /// Returns true when they still need to type the code we emailed.
-    /// The terms they ticked are saved with the account.
-    func signUp(email: String, password: String, terms: String) async throws -> Bool {
-        let body = SignUp(email: email, password: password, data: ["accepted_terms": terms])
+    /// The terms they accepted, and that they are 18 or older, are saved with the account.
+    func signUp(email: String, password: String, consent: SignUpConsent) async throws -> Bool {
+        let body = SignUp(email: email, password: password, data: consent)
         let (data, _) = try await call("auth/v1/signup", body: body)
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else { return true }
         try keep(reply)
