@@ -1,3 +1,4 @@
+import NimbleCore
 import SwiftUI
 
 /// Everything the bar shows, kept separate so each state can be checked as a picture.
@@ -32,16 +33,22 @@ struct PanelView: View {
     let onSetUp: () -> Void
     @State private var isTyping = false
     @State private var isHovering = false
-    /// New messages stay readable for a moment, even when the microphone is off.
+    /// A new message stays just long enough to read, then only the voice waves are left beside the notch.
     @State private var hasNews = false
-    private static let newsTime: Duration = .seconds(5)
+    @State private var isSpeaking = false
+    private static let wordsTime: Duration = .seconds(2)
+    private static let tuckTime: Duration = .milliseconds(350)
     private static let hoverPause: Duration = .milliseconds(180)
-    private static let quietNews: Set<String> = ["Microphone off.", "Stopped."]
+    private static let quietNews: Set<String> = ["Microphone off.", "Stopped.", "Listening."]
 
     private var isOpen: Bool {
         guard notch != nil else { return true }
-        let isBusy = controller.mode != .off && controller.mode != .resting
-        return isBusy || isTyping || isHovering || hasNews || controller.needsSignIn || controller.pending != nil || !controller.why.isEmpty
+        return isBusy || isTyping || isHovering || hasNews || isSpeaking || controller.pending != nil
+    }
+    private var isBusy: Bool { controller.mode == .working || controller.mode == .confirming }
+    private var news: [String] { [controller.status, controller.why, isBusy ? "busy" : ""] }
+    private var isQuiet: Bool {
+        controller.why.isEmpty && (Self.quietNews.contains(controller.status) || controller.status.hasSuffix("to talk") || controller.status.hasPrefix("Sound is on"))
     }
 
     var body: some View {
@@ -57,14 +64,34 @@ struct PanelView: View {
             .onHover { _ in pointer.check() }
             .task(id: pointer.isInside) { // Passing by on the way to a menu doesn't open it.
                 try? await Task.sleep(for: Self.hoverPause)
-                if !Task.isCancelled { isHovering = pointer.isInside }
+                guard !Task.isCancelled, isHovering != pointer.isInside else { return }
+                isHovering = pointer.isInside
+                if !isHovering { await tidy() }
             }
-            .task(id: controller.status) {
-                guard !Self.quietNews.contains(controller.status), !controller.status.hasSuffix("to talk") else { hasNews = false; return }
+            .task(id: news) {
+                guard !isQuiet else { hasNews = false; return }
                 hasNews = true
-                try? await Task.sleep(for: Self.newsTime)
-                if !Task.isCancelled { hasNews = false }
+                guard !isBusy, await Self.wait(.seconds(ReadingTime.seconds(for: controller.status, why: controller.why))) else { return }
+                hasNews = false
+                await tidy()
             }
+            .task(id: controller.heard) {
+                guard controller.mode == .listening, !controller.heard.isEmpty else { isSpeaking = false; return }
+                isSpeaking = true
+                guard await Self.wait(Self.wordsTime) else { return }
+                isSpeaking = false
+                await tidy()
+            }
+    }
+
+    /// Cleans up once the bar is closed, so nothing changes while someone is still reading.
+    private func tidy() async {
+        guard await Self.wait(Self.tuckTime), !hasNews, !isSpeaking, !isHovering else { return }
+        controller.settle()
+    }
+
+    private static func wait(_ time: Duration) async -> Bool {
+        do { try await Task.sleep(for: time); return true } catch { return false }
     }
 }
 
@@ -156,7 +183,8 @@ struct BarView: View {
 
     @ViewBuilder private var trailing: some View {
         if state.mode == .listening { Wave(level: state.level, color: glow) }
-        if state.needsSignIn {
+        if !state.isOpen { // Tucked away: only the waves, in the corner.
+        } else if state.needsSignIn {
             Button("Set up", action: actions.signIn).foregroundStyle(glow)
         } else if state.mode == .working || state.mode == .confirming {
             Button(action: actions.stop) { Image(systemName: "stop.fill").padding(6).contentShape(.rect) }

@@ -46,6 +46,24 @@ enum SpeedCheck {
         setVolume(sound)
     }
 
+    /// Seconds from the last sound until Nimble starts on the task. It stops right there, so nothing on the screen changes.
+    static func starts(folder: URL, rounds: Int) async throws {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        let catalog = AppCatalog.scan(), executor = Executor(catalog: catalog), parser = CommandParser(appNames: catalog.names)
+        for name in ["window", "notes", "volume", "calculator", "youtube", "search", "email"] {
+            let audio = try AVAudioFile(forReading: folder.appending(path: "\(name).wav"))
+            var times: [Double] = []
+            for _ in 0..<rounds {
+                var started = false
+                executor.willStart = { started = true }
+                if let time = try await time(Job(name: name, isDone: { started }), audio, executor, parser, catalog) { times.append(time) }
+            }
+            let sorted = times.sorted()
+            print(name, "| starts, middle:", sorted.isEmpty ? "none" : String(format: "%.2f", sorted[sorted.count / 2]),
+                  "| all:", sorted.map { String(format: "%.2f", $0) }.joined(separator: " "))
+        }
+    }
+
     /// Does three things for real, says "undo that" after each, and checks that the Mac is back as it was.
     static func tryUndo() async throws {
         setvbuf(stdout, nil, _IOLBF, 0)

@@ -25,7 +25,7 @@ final class Utterance {
             throw ActionError(message: "Your Mac's speech system didn't start. Try again.")
         }
         let context = AnalysisContext()
-        context.contextualStrings[.general] = hints
+        context.contextualStrings[.general] = hints + ["Nimble"]
         let analyzer = SpeechAnalyzer(modules: [transcriber])
         try await analyzer.setContext(context)
         try await analyzer.prepareToAnalyze(in: format)

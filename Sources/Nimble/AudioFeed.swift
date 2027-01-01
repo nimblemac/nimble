@@ -32,6 +32,17 @@ final class AudioFeed: @unchecked Sendable {
     func wholeSentence() -> [AVAudioPCMBuffer] { lock.withLock { sentence } }
     func startNewSentence() { lock.withLock { sentence = []; sentenceFrames = 0; isRecording = false } }
 
+    /// Ends this sentence here. False when it just ended by itself.
+    func cut() -> Bool {
+        lock.withLock {
+            guard gate.isSpeaking, output != nil else { return false }
+            flush()
+            output = nil
+            gate = SpeechGate()
+            return true
+        }
+    }
+
     /// Keeps every sound from the first word until the request runs, so quiet words are never lost.
     private func record(_ buffers: [AVAudioPCMBuffer]) {
         sentence += buffers
@@ -80,15 +91,6 @@ final class AudioFeed: @unchecked Sendable {
             converter = AVAudioConverter(from: buffer.format, to: target)
             converter?.primeMethod = .none
         }
-        let ratio = target.sampleRate / buffer.format.sampleRate
-        let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 16
-        guard let converter, let result = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity) else { return nil }
-        var isUsed = false, error: NSError?
-        converter.convert(to: result, error: &error) { _, status in
-            status.pointee = isUsed ? .noDataNow : .haveData
-            defer { isUsed = true }
-            return isUsed ? nil : buffer
-        }
-        return error == nil && result.frameLength > 0 ? result : nil
+        return converter?.changed(buffer)
     }
 }

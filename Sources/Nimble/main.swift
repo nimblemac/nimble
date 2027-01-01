@@ -113,6 +113,13 @@ if let flag = CommandLine.arguments.firstIndex(of: "--quick") {
     exit(0)
 }
 
+// How soon Nimble starts on a task. Changes nothing on the screen. Usage: --starts <folder with recordings> <rounds>
+if let flag = CommandLine.arguments.firstIndex(of: "--starts"), CommandLine.arguments.count > flag + 2 {
+    let args = CommandLine.arguments
+    try await SpeedCheck.starts(folder: URL(fileURLWithPath: args[flag + 1]), rounds: Int(args[flag + 2]) ?? 9)
+    exit(0)
+}
+
 // Tries "undo that" for real. Needs a TextEdit window. Usage: --try-undo
 if CommandLine.arguments.contains("--try-undo") {
     _ = NSApplication.shared
@@ -259,6 +266,19 @@ if CommandLine.arguments.contains("--rehearse") {
     exit(0)
 }
 
+// Usage: --listen <seconds> [off]. Hears through the real microphone, runs nothing. "off" leaves the Mac's own sound in.
+if let flag = CommandLine.arguments.firstIndex(of: "--listen"), CommandLine.arguments.count > flag + 1 {
+    let before = Preferences.shared.ignoresOwnSound
+    Preferences.shared.ignoresOwnSound = !CommandLine.arguments.contains("off")
+    if let voice = CommandLine.arguments.firstIndex(of: "--voice"), CommandLine.arguments.count > voice + 2 {
+        try PretendVoice.load(URL(fileURLWithPath: CommandLine.arguments[voice + 1]), after: 1, loudness: Float(CommandLine.arguments[voice + 2]) ?? 0.1)
+    }
+    print(await VoiceDiagnostics.listen(for: .seconds(Double(CommandLine.arguments[flag + 1]) ?? 10)))
+    Preferences.shared.ignoresOwnSound = before
+    try await Task.sleep(for: .milliseconds(300)) // Lets the sound connection close.
+    exit(0)
+}
+
 // Usage: --voicetest <recording> <report file>. Must run from Nimble.app so it has permission.
 if let flag = CommandLine.arguments.firstIndex(of: "--voicetest"), CommandLine.arguments.count > flag + 2 {
     let paths = CommandLine.arguments[(flag + 1)...].prefix(2).map { URL(fileURLWithPath: $0) }
@@ -382,6 +402,12 @@ if let flag = CommandLine.arguments.firstIndex(of: "--screens"), CommandLine.arg
         host.cacheDisplay(in: host.bounds, to: picture)
         try picture.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "11-update.png"))
     }
+    model.pretendUpdate("1.8", isEarly: true)
+    try await Task.sleep(for: .milliseconds(450))
+    if let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
+        host.cacheDisplay(in: host.bounds, to: picture)
+        try picture.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "11b-early.png"))
+    }
     exit(0)
     } catch { print("Pictures failed:", error); exit(1) }
     }
@@ -392,7 +418,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--screens"), CommandLine.arg
 if CommandLine.arguments.contains("--try-update") {
     let setup = AppSetup.current
     do {
-        try await Updater.install(from: setup.site.appending(path: "download/"), newerThan: setup.version)
+        try await Updater.install(setup.site.appending(path: "download/Nimble.dmg"), newerThan: setup.version)
         print("UPDATED from", setup.version)
     } catch { print("REFUSED:", error.localizedDescription) }
     print("accessibility:", AXIsProcessTrusted())

@@ -45,6 +45,7 @@ put CFBundleIdentifier "$NIMBLE_BUNDLE_ID"; put CFBundleName "$NAME"; put CFBund
 put CFBundlePackageType APPL; put CFBundleShortVersionString "$NIMBLE_VERSION"; put CFBundleVersion "$NIMBLE_VERSION"
 put LSMinimumSystemVersion 26.0; put NSMicrophoneUsageDescription "Nimble listens for your spoken commands."
 put NSSpeechRecognitionUsageDescription "Nimble turns your speech into commands on this Mac."
+put NSAudioCaptureUsageDescription "Nimble listens to what your Mac plays only to ignore it, so music and videos don't set it off. Nothing is saved or sent."
 put NimbleServer "$NIMBLE_SERVER"; put NimblePublicKey "$NIMBLE_PUBLIC_KEY"; put NimbleSite "$NIMBLE_SITE"
 put NimbleChatGPTClient "${NIMBLE_CHATGPT_CLIENT:-}"; put NimbleChatGPT "$CHATGPT"
 put NimbleDeveloperCode "${NIMBLE_DEVELOPER_CODE:-}"

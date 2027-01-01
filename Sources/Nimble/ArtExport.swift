@@ -31,6 +31,7 @@ enum ArtExport {
         let size = CGSize(width: 179, height: 32)
         let notched = VStack(spacing: 16) {
             BarView(state: BarState(notch: size, isOpen: false), actions: BarActions())
+            BarView(state: BarState(mode: .listening, level: 0.07, notch: size, isOpen: false), actions: BarActions())
             ForEach(states.indices, id: \.self) { index in
                 BarView(state: { var state = states[index]; state.notch = size; return state }(), actions: BarActions()).frame(width: 440, height: 190)
             }

@@ -19,12 +19,22 @@ struct MainView: View {
             TopBar(model: model)
         }
         .animation(isCalm ? .easeOut(duration: 0.15) : .smooth(duration: 0.34), value: model.isMenuOpen)
-        .disabled(model.newVersion != nil).accessibilityHidden(model.newVersion != nil)
-        .overlay { if let version = model.newVersion { UpdateCard(model: model, version: version) } }
+        .disabled(model.update != nil || showsSoundTip).accessibilityHidden(model.update != nil || showsSoundTip)
+        .overlay {
+            if let update = model.update { UpdateCard(model: model, update: update) } else if showsSoundTip {
+                SoundTip { Preferences.shared.hasSeenSoundTip = true }.transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: 0.2), value: showsSoundTip)
         .ignoresSafeArea()
         .frame(minWidth: 780, minHeight: 640)
         .font(Brand.body).foregroundStyle(Brand.text).tint(Brand.accent)
         .environment(\.colorScheme, .light)
+    }
+
+    /// The first time someone is home and ready to talk.
+    private var showsSoundTip: Bool {
+        model.page == .settings && model.tab == .home && !Preferences.shared.hasSeenSoundTip && Preferences.shared.ignoresOwnSound
     }
 
     private var steps: some View {

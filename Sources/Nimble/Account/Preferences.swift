@@ -31,9 +31,13 @@ final class Preferences {
     /// Free commands used before there is a plan.
     var free: FreeCommands { didSet { store.set(free.used, forKey: "freeUsed") } }
     var isLargeText: Bool { didSet { store.set(isLargeText, forKey: "largeText"); hasTextSize = true } }
+    /// Takes music and videos on this Mac out of what Nimble hears.
+    var ignoresOwnSound: Bool { didSet { store.set(ignoresOwnSound, forKey: "ignoresOwnSound") } }
     var hasSounds: Bool { didSet { store.set(hasSounds, forKey: "sounds") } }
     /// Whether they have answered if Nimble should open with the Mac.
     var hasStartUp: Bool { didSet { store.set(hasStartUp, forKey: "hasStartUp") } }
+    /// Whether they have been told to say the name while music plays.
+    var hasSeenSoundTip: Bool { didSet { store.set(hasSeenSoundTip, forKey: "hasSeenSoundTip") } }
     var hasWon: Bool { didSet { store.set(hasWon, forKey: "hasWon") } }
     var commandsDone: Int { didSet { store.set(commandsDone, forKey: "commandsDone") } }
     var hasAskedReview: Bool { didSet { store.set(hasAskedReview, forKey: "hasAskedReview") } }
@@ -56,8 +60,10 @@ final class Preferences {
         hasFinishedSetup = store.bool(forKey: "hasFinishedSetup")
         free = FreeCommands(used: store.integer(forKey: "freeUsed"))
         isLargeText = store.bool(forKey: "largeText")
+        ignoresOwnSound = store.object(forKey: "ignoresOwnSound") as? Bool ?? true
         hasSounds = store.object(forKey: "sounds") as? Bool ?? true
         hasStartUp = store.bool(forKey: "hasStartUp")
+        hasSeenSoundTip = store.bool(forKey: "hasSeenSoundTip")
         hasWon = store.bool(forKey: "hasWon")
         commandsDone = store.integer(forKey: "commandsDone")
         hasAskedReview = store.bool(forKey: "hasAskedReview")

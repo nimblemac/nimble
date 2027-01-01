@@ -16,7 +16,7 @@ enum NotchMotion {
             BarView(state: state, actions: BarActions()).task {
                 let steps = [BarState(mode: .listening, status: "Listening", heard: "Find a hotel in Rome", level: 0.06, notch: notch),
                              BarState(mode: .confirming, status: "Yes, no, or a change?", question: "Click “Reserve”?", facts: "9 to 11 March, 280 euros", notch: notch),
-                             BarState(notch: notch, isOpen: false)]
+                             BarState(mode: .listening, level: 0.05, notch: notch, isOpen: false)]
                 for step in steps + steps {
                     try? await Task.sleep(for: .milliseconds(1100))
                     state = step

@@ -42,6 +42,7 @@ final class Controller {
     @ObservationIgnored private var work: Task<Void, Never>?
     @ObservationIgnored private var answer: CheckedContinuation<Reply, Never>?
     @ObservationIgnored private var micOn = false
+    @ObservationIgnored private var isMacPlaying = false
     @ObservationIgnored private var jobID = UUID()
     @ObservationIgnored private var agent: Agent?
     @ObservationIgnored private var approved: Set<String> = []
@@ -68,10 +69,30 @@ final class Controller {
         router.onPhrase = { [weak self] in self?.handlePhrase($0) }
         router.onHeard = { [weak self] in if let self, mode != .resting { heard = $0 } }
         voice.onLevel = { [weak self] in self?.level = $0 }
+        voice.onPlaying = { [weak self] in self?.playing($0) }
         voice.onProblem = { [weak self] in self?.turnOff(because: $0) }
         SpeechFiles.onProgress = { [weak self] in self?.showDownload($0) }
         SpeechFiles.warmUp()
         warmUp()
+    }
+
+    /// Songs and videos never say "Nimble", so the name tells them apart from the person.
+    private func playing(_ isPlaying: Bool) {
+        isMacPlaying = isPlaying
+        guard mode == .listening, work == nil else { return }
+        status = idleStatus
+    }
+
+    private var idleStatus: String {
+        guard micOn else { return "\(Preferences.shared.shortcut.name) to talk" }
+        return isMacPlaying ? "Sound is on. Say “Nimble” first" : "Listening."
+    }
+
+    /// Old words and news go once they have been read. A reason, or something only the person can do, stays for when they look.
+    func settle() {
+        guard work == nil, pending == nil, mode == .listening || mode == .off, !isStarting, !isPracticing, !isTestingVoice else { return }
+        heard = ""
+        if why.isEmpty, !needsSignIn { status = idleStatus }
     }
 
     /// Only shown to someone who is waiting to talk.
@@ -157,7 +178,7 @@ final class Controller {
                 mode = .listening
                 Sounds.playStart()
                 warmUp() // The connection is ready before the first words are finished.
-                status = isPracticing ? "Say “open Notes”" : "Try “open Safari”"
+                status = isPracticing ? "Say “open Notes”" : Preferences.shared.hasWon ? idleStatus : "Try “open Safari”"
             } catch { voice.stop(); status = error.localizedDescription; practiceHint = status }
         }
     }
@@ -166,6 +187,7 @@ final class Controller {
         stop()
         voice.stop()
         micOn = false
+        isMacPlaying = false
         isTestingVoice = false
         mode = .off
         status = reason
@@ -347,6 +369,7 @@ final class Controller {
             guard jobID == id, !Task.isCancelled else { return await brain.reset() }
             work = nil
             agent = nil
+            heard = "" // What happened matters now, not what was said.
             mode = micOn ? .listening : .off
             if isDone { finished() }
         }

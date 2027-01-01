@@ -48,9 +48,8 @@ struct NotchBar<Leading: View, Trailing: View, Content: View>: View {
                 leading
                 Spacer(minLength: 0)
                 HStack(spacing: 7) { trailing }
-                    .opacity(isOpen ? 1 : 0).allowsHitTesting(isOpen).accessibilityHidden(!isOpen)
             }
-            .padding(.leading, flare + (isOpen ? 13 : 4)).padding(.trailing, flare + (isOpen ? 13 : 4))
+            .padding(.leading, flare + (isOpen ? 13 : 4)).padding(.trailing, flare + (isOpen ? 13 : 9))
             .frame(width: size.width, height: notch.height)
         }
         .frame(width: size.width, height: size.height, alignment: .top)

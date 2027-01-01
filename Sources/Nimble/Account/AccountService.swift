@@ -4,7 +4,7 @@ import NimbleCore
 /// Talks to Nimble's own server about the account and the plan. Passwords pass straight through and are never kept.
 actor AccountService {
     enum Problem: LocalizedError, Equatable {
-        case notSetUp, wrongLogin, notConfirmed, alreadyExists, weakPassword, wrongCode, tooMany, signedOut, planExists, paymentProblem, full, companyEmail, teamExists, server
+        case notSetUp, wrongLogin, notConfirmed, alreadyExists, weakPassword, wrongCode, tooMany, signedOut, planExists, paymentProblem, full, companyEmail, teamExists, robot, server
         var errorDescription: String? {
             switch self {
             case .notSetUp: "This copy of Nimble isn't connected to a server yet."
@@ -20,6 +20,7 @@ actor AccountService {
             case .full: "Early access is full right now. You haven't been charged."
             case .companyEmail: "The team plan needs an account with your company email. Log out and sign up with that one."
             case .teamExists: "Your company already has a team plan, but its places are taken."
+            case .robot: "We couldn't check that you're a person. Try again."
             case .server: "Nimble's server had a problem. Try again soon."
             }
         }
@@ -35,7 +36,9 @@ actor AccountService {
         struct User: Decodable { let id: String; let email: String? }
         let access_token: String, refresh_token: String, expires_in: Double, user: User
     }
-    private struct SignUp: Encodable { let email: String, password: String, data: SignUpConsent }
+    private struct SignUp: Encodable { let email: String, password: String, data: SignUpConsent, gotrue_meta_security: RobotProof? }
+    private struct LogIn: Encodable { let email: String, password: String, gotrue_meta_security: RobotProof? }
+    private struct AskForCode: Encodable { let email: String, type: String?, gotrue_meta_security: RobotProof? }
     private struct Envelope: Decodable {
         struct Link: Decodable { let url: String? }
         let success: Bool; let data: Link?
@@ -59,7 +62,7 @@ actor AccountService {
     /// Returns true when they still need to type the code we emailed.
     /// The terms they accepted, and that they are 18 or older, are saved with the account.
     func signUp(email: String, password: String, consent: SignUpConsent) async throws -> Bool {
-        let body = SignUp(email: email, password: password, data: consent)
+        let body = SignUp(email: email, password: password, data: consent, gotrue_meta_security: await RobotCheck.proof())
         let (data, _) = try await call("auth/v1/signup", body: body)
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else { return true }
         try keep(reply)
@@ -67,7 +70,7 @@ actor AccountService {
     }
 
     func logIn(email: String, password: String) async throws {
-        try keep(try await reply("auth/v1/token?grant_type=password", ["email": email, "password": password]))
+        try keep(try await reply("auth/v1/token?grant_type=password", LogIn(email: email, password: password, gotrue_meta_security: await RobotCheck.proof())))
     }
 
     func confirm(_ code: String, email: String, kind: CodeKind) async throws {
@@ -75,9 +78,10 @@ actor AccountService {
     }
 
     func resend(to email: String, kind: CodeKind) async throws {
+        let proof = await RobotCheck.proof()
         switch kind {
-        case .signup: _ = try await call("auth/v1/resend", body: ["type": "signup", "email": email])
-        case .recovery: _ = try await call("auth/v1/recover", body: ["email": email])
+        case .signup: _ = try await call("auth/v1/resend", body: AskForCode(email: email, type: "signup", gotrue_meta_security: proof))
+        case .recovery: _ = try await call("auth/v1/recover", body: AskForCode(email: email, type: nil, gotrue_meta_security: proof))
         }
     }
 
@@ -137,6 +141,19 @@ actor AccountService {
         let (data, _) = try await call("rest/v1/rpc/my_feedback", body: [String: String](), as: try await session())
         guard let answer = try? JSONDecoder().decode(Feedback.self, from: data) else { throw Problem.server }
         return answer
+    }
+
+    /// Whether they test early versions, and the newest one they may have.
+    func early() async throws -> EarlyVersion {
+        struct Reply: Decodable { let data: EarlyVersion? }
+        let (data, _) = try await call("functions/v1/beta", body: ["do": "latest"], as: try await session())
+        guard let answer = try? JSONDecoder().decode(Reply.self, from: data).data else { throw Problem.server }
+        return answer
+    }
+
+    func testEarly(_ isOn: Bool) async throws {
+        struct Ask: Encodable { let `do` = "switch"; let isOn: Bool }
+        _ = try await call("functions/v1/beta", body: Ask(isOn: isOn), as: try await session())
     }
 
     /// Asks for the welcome email. The server sends it once, and Nimble works fine without it.
@@ -202,7 +219,7 @@ actor AccountService {
         return session
     }
 
-    private func reply(_ path: String, _ body: [String: String]) async throws -> Reply {
+    private func reply(_ path: String, _ body: some Encodable) async throws -> Reply {
         let (data, _) = try await call(path, body: body)
         guard let reply = try? JSONDecoder().decode(Reply.self, from: data) else { throw Problem.server }
         return reply
@@ -237,6 +254,7 @@ actor AccountService {
         case "weak_password", "same_password": return .weakPassword
         case "otp_expired", "otp_disabled": return .wrongCode
         case "over_request_rate_limit", "over_email_send_rate_limit": return .tooMany
+        case "captcha_failed": return .robot
         case "already_subscribed": return .planExists
         case "payment_problem": return .paymentProblem
         case "early_access_full": return .full

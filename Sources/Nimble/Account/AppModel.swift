@@ -25,7 +25,9 @@ final class AppModel {
     private(set) var models: [AIModel] = []
     private(set) var isBusy = false
     private(set) var isWaitingForCard = false
-    private(set) var newVersion: String?
+    private(set) var update: Offer?
+    /// Nil until the server has answered.
+    private(set) var beta: EarlyVersion?
     private(set) var isUpdating = false
     private(set) var updateProblem = ""
     private(set) var isDeveloper = false
@@ -297,7 +299,11 @@ final class AppModel {
 
     func manageBilling() { run { [self] in open(try await account.billingPage()) } }
 
-    func openPage(_ name: String) { NSWorkspace.shared.open(AppSetup.current.site.appending(path: name)) }
+    func openPage(_ name: String, part: String? = nil) {
+        var page = URLComponents(url: AppSetup.current.site.appending(path: name), resolvingAgainstBaseURL: false)
+        page?.fragment = part
+        if let url = page?.url { NSWorkspace.shared.open(url) }
+    }
 
     /// Saves a copy of what Nimble stores about them, wherever they choose.
     func saveData() { run { [self] in saveData(with: try await account.feedback()) } }
@@ -306,7 +312,7 @@ final class AppModel {
         let choices = Preferences.shared, usage = Usage.thisMonth
         let settings = ["shortcut": choices.shortcut.name, "goal": choices.goal.rawValue, "heardFrom": choices.heardFrom?.rawValue ?? "not said", "work": choices.work?.rawValue ?? "not said", "largerText": choices.isLargeText ? "on" : "off",
                         "pictures": choices.allowsPictures ? "on" : "off", "asksBeforeEveryStep": choices.asksEveryTime ? "on" : "off",
-                        "connectedAI": connection?.provider.name ?? "none"]
+                        "connectedAI": connection?.provider.name ?? "none", "betaTesting": beta?.isOn == true ? "on" : "off"]
         let copy = DataCopy(email: email, plan: plan, settings: settings, aiRepliesThisMonth: usage.requests, aiTokensThisMonth: usage.tokens, feedback: feedback, savedAt: .now)
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "Nimble data.json"
@@ -465,30 +471,62 @@ final class AppModel {
     // MARK: Updates
 
     private func lookForUpdate() async {
-        let file = AppSetup.current.site.appending(path: "download/version.json")
-        guard let (data, status) = try? await Web.send(URLRequest(url: file, timeoutInterval: 15)), status == 200,
-              let release = try? JSONDecoder().decode(Release.self, from: data) else { return }
-        guard release.isWellFormed, Release.isNewer(release.version, than: AppSetup.current.version) else { newVersion = nil; return }
-        guard release.version != newVersion else { return } // Shown already, so don't bring the window back every hour.
-        newVersion = release.version
+        async let regular = regularVersion()
+        let early = await checkBeta()
+        guard let next = Offer.best(regular: await regular, early: early?.version, current: AppSetup.current.version) else {
+            if await regular != nil { update = nil } // Offline says nothing about what is new.
+            return
+        }
+        guard next != update else { return } // Shown already, so don't bring the window back every hour.
+        update = next
         onUpdate()
     }
 
+    private func regularVersion() async -> String? {
+        let file = AppSetup.current.site.appending(path: "download/version.json")
+        guard let (data, status) = try? await Web.send(URLRequest(url: file, timeoutInterval: 15)), status == 200 else { return nil }
+        return (try? JSONDecoder().decode(Release.self, from: data))?.version
+    }
+
+    /// Nil when nobody is logged in or the server can't be reached. Updates for everyone work without it.
+    @discardableResult func checkBeta() async -> EarlyVersion? {
+        guard account.savedSession() != nil else { beta = nil; return nil }
+        guard let answer = try? await account.early() else { return nil }
+        beta = answer
+        return answer
+    }
+
+    func testEarly(_ isOn: Bool) {
+        run { [self] in
+            try await account.testEarly(isOn)
+            beta = EarlyVersion(isTester: true, isOn: isOn)
+            if !isOn, update?.isEarly == true { update = nil }
+            Task { await lookForUpdate() }
+        }
+    }
+
     func installUpdate() {
-        guard !isUpdating else { return }
+        guard !isUpdating, let update else { return }
         isUpdating = true
         updateProblem = ""
         Task {
             defer { isUpdating = false }
             do {
-                try await Updater.install(from: AppSetup.current.site.appending(path: "download/"), newerThan: AppSetup.current.version)
+                try await Updater.install(try await file(for: update), newerThan: AppSetup.current.version)
                 Permission.reopenNimble()
             } catch { updateProblem = (error as? LocalizedError)?.errorDescription ?? "The update didn't work. Please try again." }
         }
     }
 
+    /// Links to early versions stop working after a few minutes, so each download asks for a new one.
+    private func file(for update: Offer) async throws -> URL {
+        guard update.isEarly else { return AppSetup.current.site.appending(path: "download/Nimble.dmg") }
+        guard let file = try await account.early().file(on: AppSetup.current.server) else { throw Updater.Problem.download }
+        return file
+    }
+
     #if NIMBLE_TOOLS
-    func pretendUpdate(_ version: String) { newVersion = version }
+    func pretendUpdate(_ version: String, isEarly: Bool = false) { update = Offer(version: version, isEarly: isEarly) }
     #endif
 
     func getUpdate() { open(AppSetup.current.site.appending(path: "download/start/")) }

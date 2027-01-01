@@ -23,6 +23,8 @@ final class Executor {
     private let catalog: AppCatalog
     private let workTab = WorkTab()
     #if NIMBLE_TOOLS
+    /// For measuring. Called at the moment a task would start, instead of doing it.
+    var willStart: (() -> Void)?
     var isOnOwnTab: Bool { workTab.isInFront }
     #endif
     private(set) var numbered: [ScreenElement] = []
@@ -164,6 +166,9 @@ final class Executor {
     func run(_ action: PreparedAction) async throws {
         if action.command == .undoLast { return try await takeBackLast() }
         let step = takeBack(for: action)
+        #if NIMBLE_TOOLS
+        if let willStart { return willStart() }
+        #endif
         try await carryOut(action)
         if !Self.changesNothing(action.command) { steps.append(step) }
     }

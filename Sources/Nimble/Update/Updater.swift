@@ -17,14 +17,14 @@ enum Updater {
 
     private static let longestDownload: TimeInterval = 300
 
-    static func install(from page: URL, newerThan current: String) async throws {
+    static func install(_ file: URL, newerThan current: String) async throws {
         let app = Bundle.main.bundleURL
         guard canReplace(app) else { throw Problem.cantReplace }
         let work = FileManager.default.temporaryDirectory.appending(path: "Nimble-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: work, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
         defer { try? FileManager.default.removeItem(at: work) }
         let image = work.appending(path: "Nimble.dmg")
-        try await download(page.appending(path: "Nimble.dmg"), to: image)
+        try await download(file, to: image)
         try await replace(app, from: image, newerThan: current)
     }
 

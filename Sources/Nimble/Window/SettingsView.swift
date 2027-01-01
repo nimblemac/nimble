@@ -107,6 +107,9 @@ private struct VoicePage: View {
                     ForEach(Preferences.microphones, id: \.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
                 }.labelsHidden().frame(maxWidth: 240, alignment: .trailing)
             }
+            Row("Ignore this Mac's own sound", "While something plays, start with “Nimble”. Your Mac asks you to allow this once.") {
+                Toggle("Ignore this Mac's own sound", isOn: $choices.ignoresOwnSound).labelsHidden().toggleStyle(.switch)
+            }
             Row("Larger text", "Makes all of Nimble easier to read.") { Toggle("Larger text", isOn: $choices.isLargeText).labelsHidden().toggleStyle(.switch) }
             Row("Sounds", "A quiet sound when Nimble listens and when it’s done.") { Toggle("Sounds", isOn: $choices.hasSounds).labelsHidden().toggleStyle(.switch) }
             StartUpRow()
@@ -120,6 +123,7 @@ private struct VoicePage: View {
             }
         }
         .onChange(of: choices.microphone) { controller.microphoneChanged() }
+        .onChange(of: choices.ignoresOwnSound) { controller.microphoneChanged() }
         .onDisappear { if controller.isTestingVoice { controller.testVoice(false) } }
     }
 }
@@ -231,6 +235,11 @@ private struct PlanPage: View {
                     Link("See it on nimblemac.com") { model.openPage("account/") }.font(Brand.small)
                 }
             }
+            Row("Beta testing", model.beta?.isOn == true ? "You get new versions before everyone else." : "Get new versions before everyone else.") {
+                if model.beta?.isTester == true {
+                    Toggle("Beta testing", isOn: Binding(get: { model.beta?.isOn == true }, set: model.testEarly)).labelsHidden().toggleStyle(.switch).disabled(model.isBusy)
+                } else { Button("Join") { model.openPage("account/", part: "beta") }.buttonStyle(.quiet) }
+            }
             Row("The small print") {
                 HStack(spacing: 18) { Link("Terms") { model.openPage("terms.html") }; Link("Privacy") { model.openPage("privacy.html") } }
             }
@@ -240,6 +249,9 @@ private struct PlanPage: View {
                 Button("Delete") { isDeleting = true }.buttonStyle(.quiet).disabled(model.isBusy)
             }
         }
+        .task { await model.checkBeta() }
+        // They join on the website, so look again when they come back.
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in Task { await model.checkBeta() } }
         .alert("Delete your account?", isPresented: $isDeleting) {
             Button("Delete", role: .destructive, action: model.deleteAccount)
             Button("Cancel", role: .cancel) {}
