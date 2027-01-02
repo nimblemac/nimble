@@ -5,9 +5,14 @@ import SwiftUI
 struct SettingsView: View {
     @Bindable var model: AppModel
     let controller: Controller
+    @Environment(\.accessibilityReduceMotion) private var isCalm
 
     var body: some View {
-        if model.tab == .home { HomePage(model: model, controller: controller) } else {
+        Group { page(model.tab) }.animation(isCalm ? nil : Motion.page, value: model.tab)
+    }
+
+    @ViewBuilder private func page(_ tab: AppModel.Tab) -> some View {
+        if tab == .home { HomePage(model: model, controller: controller) } else {
             ZStack(alignment: .top) {
                 Glow()
                 ScrollView {
@@ -17,7 +22,7 @@ struct SettingsView: View {
                         Message(model: model)
                     }
                     .frame(maxWidth: 620, alignment: .leading).frame(maxWidth: .infinity).padding(.horizontal, 40).padding(.top, 26).padding(.bottom, 44)
-                }.id(model.tab).padding(.top, TopBar.height)
+                }.id(model.tab).transition(Motion.turn(isCalm)).padding(.top, TopBar.height)
             }
         }
     }
@@ -42,6 +47,7 @@ private struct AILater: View {
     let model: AppModel
     var body: some View {
         Detail("\(Ideas.whenAI) You connect it when your free week starts.")
+        AIBenefits()
         Button("Start my free week") { model.go(to: .plan) }.buttonStyle(.main)
     }
 }
@@ -84,7 +90,11 @@ private struct AIPage: View {
             .alert("You're using your ChatGPT plan", isPresented: planNote) { Button("Got it") {} } message: {
                 Text("Requests in Nimble count toward your ChatGPT plan. You can manage this in ChatGPT's settings.")
             }
-        } else { AIChooser(model: model).frame(maxWidth: 430, alignment: .leading) }
+        } else {
+            Detail("\(Ideas.whenAI) Everything else works without it.")
+            AIBenefits()
+            AIChooser(model: model).frame(maxWidth: 430, alignment: .leading)
+        }
     }
 
     private var planNote: Binding<Bool> {

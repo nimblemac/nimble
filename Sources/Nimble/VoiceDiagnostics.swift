@@ -1,6 +1,7 @@
 #if NIMBLE_TOOLS
 import AVFoundation
 import NimbleCore
+import Speech
 
 /// Adds a recorded voice to the real microphone, as if someone in the room spoke.
 enum PretendVoice {
@@ -27,6 +28,32 @@ enum PretendVoice {
 /// Plays a recording through the real listener at talking speed and logs what would run.
 @MainActor
 enum VoiceDiagnostics {
+    private static let helpersBefore = helpers()
+
+    private static func helpers() -> Set<String> {
+        let search = Process(), output = Pipe()
+        search.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
+        search.arguments = ["-x", "localspeechrecognition"]
+        search.standardOutput = output
+        do { try search.run() } catch { return [] }
+        let found = output.fileHandleForReading.readDataToEndOfFile()
+        return Set(String(decoding: found, as: UTF8.self).split(separator: "\n").map(String.init))
+    }
+
+    /// Call before anything else, so other apps' helpers are left alone.
+    static func rememberHelpers() { _ = helpersBefore }
+
+    static func stopOwnHelper() async {
+        for helper in helpers().subtracting(helpersBefore) { if let id = pid_t(helper) { kill(id, SIGTERM) }; print("  stopped helper \(helper)") }
+        try? await Task.sleep(for: .seconds(11)) // macOS waits this long before it starts a stopped helper again.
+    }
+
+    /// What Nimble asked before version 1.9.
+    static func oldCheck() async -> String {
+        guard let locale = await SpeechFiles.english() else { return "no English" }
+        return String(describing: await AssetInventory.status(forModules: [SpeechFiles.live(locale)]))
+    }
+
     /// Listens with the real microphone for a while and logs what would run. Nothing does.
     static func listen(for time: Duration) async -> String {
         let clock = ContinuousClock(), listener = VoiceListener(), start = clock.now

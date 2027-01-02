@@ -37,12 +37,14 @@ struct MainView: View {
         model.page == .settings && model.tab == .home && !Preferences.shared.hasSeenSoundTip && Preferences.shared.ignoresOwnSound
     }
 
+    private var pageName: String { String(describing: model.page) }
+
     private var steps: some View {
         ZStack(alignment: .top) {
             if model.page != .welcome { Glow() }
             VStack(spacing: 0) {
                 if let progress = model.progress { line(progress).frame(maxWidth: 520).padding(.horizontal, 40).padding(.top, 14) }
-                step.id(String(describing: model.page))
+                ZStack(alignment: .top) { step.id(pageName).transition(Motion.turn(isCalm)) }.animation(isCalm ? .easeOut(duration: 0.15) : Motion.page, value: pageName)
             }.padding(.top, model.page == .welcome ? 0 : TopBar.height)
         }
     }
@@ -52,7 +54,7 @@ struct MainView: View {
             .overlay(alignment: .leading) {
                 GeometryReader { area in Capsule().fill(Brand.accent).frame(width: area.size.width * progress) }
             }
-            .animation(isCalm ? nil : .easeOut(duration: 0.35), value: progress)
+            .animation(isCalm ? nil : .spring(duration: 0.6, bounce: 0.25), value: progress)
             .accessibilityElement().accessibilityLabel("Setup").accessibilityValue("\(Int(progress * 100)) percent done")
     }
 

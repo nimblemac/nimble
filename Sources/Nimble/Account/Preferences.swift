@@ -26,6 +26,7 @@ final class Preferences {
     @ObservationIgnored var onBarMoved: () -> Void = {}
     var microphone: String { didSet { store.set(microphone, forKey: "microphone") } }
     var hasSeenPlanNote: Bool { didSet { store.set(hasSeenPlanNote, forKey: "seenPlanNote") } }
+    var hasStarted: Bool { didSet { store.set(hasStarted, forKey: "hasStarted") } }
     var hasTried: Bool { didSet { store.set(hasTried, forKey: "hasTried") } }
     var hasFinishedSetup: Bool { didSet { store.set(hasFinishedSetup, forKey: "hasFinishedSetup") } }
     /// Free commands used before there is a plan.
@@ -56,6 +57,7 @@ final class Preferences {
         usesNotch = store.object(forKey: "usesNotch") as? Bool ?? true
         microphone = store.string(forKey: "microphone") ?? ""
         hasSeenPlanNote = store.bool(forKey: "seenPlanNote")
+        hasStarted = store.bool(forKey: "hasStarted")
         hasTried = store.bool(forKey: "hasTried")
         hasFinishedSetup = store.bool(forKey: "hasFinishedSetup")
         free = FreeCommands(used: store.integer(forKey: "freeUsed"))

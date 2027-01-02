@@ -29,7 +29,8 @@ struct ReviewStep: View {
                 ForEach(1...5, id: \.self) { count in
                     Button { stars = count } label: {
                         Image(systemName: count <= stars ? "star.fill" : "star").font(.system(size: 34)).frame(width: 48, height: 48).contentShape(.rect)
-                    }.buttonStyle(.plain).foregroundStyle(Brand.accent)
+                            .symbolEffect(.bounce, value: stars)
+                    }.buttonStyle(Springy()).foregroundStyle(Brand.accent)
                         .accessibilityLabel(count == 1 ? "1 star" : "\(count) stars").accessibilityAddTraits(stars == count ? .isSelected : [])
                 }
             }
@@ -62,6 +63,7 @@ struct LeaveStep: View {
 
     private var why: some View {
         StepPage(title: "Why are you leaving?", detail: "One click helps us make Nimble better. You can also skip it.", model: model, onBack: stay) {
+            if Preferences.shared.commandsDone > 0 { DoneForYou(count: Preferences.shared.commandsDone).rises(1) }
             VStack(spacing: 10) {
                 ForEach(CancelReason.allCases, id: \.self) { item in Choice(title: item.title, isPicked: picked == item) { picked = item } }
             }
@@ -93,6 +95,18 @@ struct LeaveStep: View {
     }
     private func next(_ reason: CancelReason?) { model.leave(because: reason) { part = $0 ? .offer : .sure } }
     private func stay() { model.go(to: .settings); model.tab = .plan }
+}
+
+/// The real number from this Mac, so they know what they have used before they decide.
+private struct DoneForYou: View {
+    let count: Int
+    var body: some View {
+        HStack(spacing: 16) {
+            Text(count.formatted()).font(Brand.headline).tracking(-1.6).foregroundStyle(Brand.accent)
+            Text(count == 1 ? "thing Nimble has done for you on this Mac" : "things Nimble has done for you on this Mac")
+        }.padding(.horizontal, 22).padding(.vertical, 12).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Glass(shape: RoundedRectangle(cornerRadius: 24, style: .continuous))).accessibilityElement(children: .combine)
+    }
 }
 
 private struct HalfPriceTimeline: View {

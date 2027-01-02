@@ -7,6 +7,7 @@ enum SpeechFiles {
     /// Gets a value from 0 to 1 while files are really downloading.
     static var onProgress: ((Double) -> Void)?
     private static var getting: Task<Bool, Error>?
+    private static var knownEnglish: Locale?
     private static let progressStep: Duration = .milliseconds(300)
     private static let firstPause: Duration = .milliseconds(150)
 
@@ -15,6 +16,7 @@ enum SpeechFiles {
         Task {
             do {
                 guard let locale = await english() else { return }
+                await keep(locale)
                 try await getReady(live(locale), locale: locale)
             } catch { NSLog("Nimble: speech files aren't ready yet: %@", error.localizedDescription) }
         }
@@ -22,7 +24,23 @@ enum SpeechFiles {
 
     static func english() async -> Locale? {
         guard SpeechTranscriber.isAvailable else { return nil }
-        return await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US"))
+        if let knownEnglish { return knownEnglish }
+        knownEnglish = await SpeechTranscriber.supportedLocale(equivalentTo: Locale(identifier: "en-US"))
+        return knownEnglish
+    }
+
+    /// Whether the Mac can listen right now. Don't ask `AssetInventory.status` instead: macOS stops its speech helper
+    /// after a while, and from then on that says "not installed" until the app is opened again, while listening still works.
+    /// Without the files there is no audio format to listen in.
+    private static func canListen(_ transcriber: SpeechTranscriber) async -> Bool {
+        await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [transcriber]) != nil
+    }
+
+    /// Tells macOS that Nimble uses the files, so it doesn't clear them away. Listening works without it too.
+    private static func keep(_ locale: Locale) async {
+        do { _ = try await AssetInventory.reserve(locale: locale) } catch {
+            NSLog("Nimble: macOS didn't reserve the speech files: %@", error.localizedDescription)
+        }
     }
 
     static func live(_ locale: Locale) -> SpeechTranscriber {
@@ -30,7 +48,7 @@ enum SpeechFiles {
     }
 
     static func getReady(_ transcriber: SpeechTranscriber, locale: Locale) async throws {
-        if await AssetInventory.status(forModules: [transcriber]) == .installed { return }
+        if await canListen(transcriber) { return }
         let task = getting ?? Task { try await setup(transcriber, locale: locale).run() }
         getting = task
         defer { getting = nil }
@@ -43,7 +61,7 @@ enum SpeechFiles {
     }
 
     private static func setup(_ transcriber: SpeechTranscriber, locale: Locale) -> SpeechSetup {
-        SpeechSetup(isReady: { await AssetInventory.status(forModules: [transcriber]) == .installed },
+        SpeechSetup(isReady: { await canListen(transcriber) },
                     claim: { _ = try await AssetInventory.reserve(locale: locale) },
                     download: { try await download(transcriber) },
                     pause: { try await Task.sleep(for: firstPause * (1 << ($0 - 1))) })

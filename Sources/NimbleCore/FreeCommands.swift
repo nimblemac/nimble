@@ -21,6 +21,13 @@ public enum Ideas {
         Group(title: "Music and sound", icon: "speaker.wave.2", phrases: ["Turn the volume down", "Pause the music", "Search YouTube for jazz"]),
         Group(title: "Windows and pages", icon: "macwindow", phrases: ["Move this to the left", "Scroll down", "Undo that"]),
     ]
-    public static let needsAI = ["Reply to Sam’s last email", "Fill in this form for me", "Compare these two phones", "Find running shoes under $100"]
+    /// What someone gets from connecting an AI, each with something to say.
+    public static let withAI = [
+        Group(title: "Writes for you", icon: "pencil.line", phrases: ["Reply to Sam’s last email"]),
+        Group(title: "Fills in forms", icon: "list.bullet.rectangle", phrases: ["Fill in this form for me"]),
+        Group(title: "Helps you choose", icon: "arrow.left.arrow.right", phrases: ["Compare these two phones"]),
+        Group(title: "Finds the right one", icon: "magnifyingglass", phrases: ["Find running shoes under $100"]),
+    ]
+    public static let needsAI = withAI.flatMap(\.phrases)
     public static let whenAI = "Nimble only asks your AI when it has to read the screen, choose, or write for you."
 }

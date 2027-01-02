@@ -21,6 +21,8 @@ public enum PlanOffer: String, CaseIterable, Codable, Sendable {
         case .team: "Book a meeting"
         }
     }
+    /// Only the number, for the big price.
+    public var amount: String { String(perMonth.prefix { $0 != " " }) }
     public var charged: String {
         switch self {
         case .yearly: "$96 once a year"

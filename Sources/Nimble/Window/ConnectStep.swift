@@ -5,7 +5,28 @@ import SwiftUI
 struct ConnectStep: View {
     let model: AppModel
     var body: some View {
-        StepPage(title: "Connect your AI", detail: "\(Ideas.whenAI) Everything else works without it.", model: model) { AIChooser(model: model) } buttons: { EmptyView() }
+        StepPage(title: "Connect your AI", detail: "\(Ideas.whenAI) Everything else works without it.", model: model) {
+            AIBenefits().rises(1)
+            AIChooser(model: model).rises(2)
+        } buttons: { EmptyView() }
+    }
+}
+
+/// What changes once an AI is connected, each with something to say.
+struct AIBenefits: View {
+    var body: some View {
+        Card {
+            ForEach(Ideas.withAI) { group in
+                HStack(spacing: 14) {
+                    Image(systemName: group.icon).font(.system(size: 16, weight: .medium)).foregroundStyle(Brand.accent)
+                        .frame(width: 36, height: 36).background(Brand.mint.opacity(0.2), in: .rect(cornerRadius: 12, style: .continuous)).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(group.title).font(Brand.strong)
+                        Text("“\(group.phrases[0])”").font(Brand.small).foregroundStyle(Brand.soft)
+                    }
+                }.padding(.horizontal, 18).padding(.vertical, 11).accessibilityElement(children: .combine)
+            }
+        }
     }
 }
 

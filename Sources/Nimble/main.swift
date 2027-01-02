@@ -280,6 +280,19 @@ if let flag = CommandLine.arguments.firstIndex(of: "--listen"), CommandLine.argu
 }
 
 // Usage: --voicetest <recording> <report file>. Must run from Nimble.app so it has permission.
+// Listens, lets macOS's speech helper disappear as it does after a while, and listens again.
+if let flag = CommandLine.arguments.firstIndex(of: "--helper-gone"), CommandLine.arguments.count > flag + 1 {
+    let audio = URL(fileURLWithPath: CommandLine.arguments[flag + 1])
+    await VoiceDiagnostics.rememberHelpers()
+    await SpeechFiles.warmUp()
+    try await Task.sleep(for: .seconds(1))
+    for round in 1...4 {
+        print("round \(round)\n" + (await VoiceDiagnostics.report(audio: audio)))
+        print("  old check: \(await VoiceDiagnostics.oldCheck())")
+        if round < 4 { await VoiceDiagnostics.stopOwnHelper() }
+    }
+    exit(0)
+}
 if let flag = CommandLine.arguments.firstIndex(of: "--voicetest"), CommandLine.arguments.count > flag + 2 {
     let paths = CommandLine.arguments[(flag + 1)...].prefix(2).map { URL(fileURLWithPath: $0) }
     try await VoiceDiagnostics.report(audio: paths[0]).write(to: paths[1], atomically: true, encoding: .utf8)
@@ -330,7 +343,7 @@ if CommandLine.arguments.contains("--selftest") {
             let isWrong = phrase.hasPrefix("click") && pressed != "7"
             print(isWrong ? "FAIL" : "ok  ", phrase, clock.now - start, pressed.isEmpty ? "" : "pressed: \(pressed)")
         } catch { print("FAIL", phrase, clock.now - start, error.localizedDescription) }
-        try await Task.sleep(for: .milliseconds(700))
+        try await Task.sleep(for: .milliseconds(1100))
         if phrase == "open calculator" {
             print("     labels:", await executor.readScreen().prefix(8).map(\.label))
         }
@@ -361,7 +374,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--screens"), CommandLine.arg
     window.appearance = NSAppearance(named: .aqua)
     for (name, page) in pages {
         model.go(to: page)
-        try await Task.sleep(for: .milliseconds(450))
+        try await Task.sleep(for: .milliseconds(1100))
         host.layoutSubtreeIfNeeded()
         guard let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
         host.cacheDisplay(in: host.bounds, to: picture)
@@ -372,7 +385,7 @@ if let flag = CommandLine.arguments.firstIndex(of: "--screens"), CommandLine.arg
     for (name, tab, isOpen) in more {
         model.show(tab)
         model.isMenuOpen = isOpen
-        try await Task.sleep(for: .milliseconds(700))
+        try await Task.sleep(for: .milliseconds(1100))
         guard let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
         host.cacheDisplay(in: host.bounds, to: picture)
         try picture.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
@@ -397,13 +410,13 @@ if let flag = CommandLine.arguments.firstIndex(of: "--screens"), CommandLine.arg
         if let image = canvas.makeImage() { try NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png")) }
     }
     model.pretendUpdate("1.2")
-    try await Task.sleep(for: .milliseconds(450))
+    try await Task.sleep(for: .milliseconds(1100))
     if let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
         host.cacheDisplay(in: host.bounds, to: picture)
         try picture.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "11-update.png"))
     }
     model.pretendUpdate("1.8", isEarly: true)
-    try await Task.sleep(for: .milliseconds(450))
+    try await Task.sleep(for: .milliseconds(1100))
     if let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) {
         host.cacheDisplay(in: host.bounds, to: picture)
         try picture.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "11b-early.png"))

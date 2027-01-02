@@ -35,6 +35,43 @@ struct TrialTimeline: View {
     }
 }
 
+/// One way to pay, with the price as the biggest thing on it.
+private struct PriceCard: View {
+    let offer: PlanOffer
+    let isPicked: Bool
+    let action: () -> Void
+    @State private var isOver = false
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        Button(action: action) {
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(spacing: 8) {
+                    Text(offer.title).font(Brand.strong)
+                    if let badge = offer.badge {
+                        Text(badge).font(Brand.small).foregroundStyle(.white).padding(.horizontal, 9).padding(.vertical, 3).background(Brand.accent, in: .capsule)
+                    }
+                    Spacer(minLength: 0)
+                    Image(systemName: isPicked ? "checkmark.circle.fill" : "circle").font(.system(size: 21)).foregroundStyle(isPicked ? Brand.accent : Brand.soft.opacity(0.6))
+                        .contentTransition(.symbolEffect(.replace))
+                }.frame(height: 26)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    if offer == .yearly { Text(PlanOffer.monthly.amount).font(Brand.font(23)).foregroundStyle(Brand.soft).overlay { Capsule().fill(Brand.soft).frame(height: 1.5) }.accessibilityLabel("Instead of \(PlanOffer.monthly.amount)") }
+                    Text(offer.amount).font(Brand.headline).tracking(-1.6)
+                    Text("a month").font(Brand.small).foregroundStyle(Brand.soft)
+                }
+                Text(offer.charged).font(Brand.small).foregroundStyle(Brand.soft)
+            }
+            .foregroundStyle(Brand.text).padding(20).frame(maxWidth: .infinity, alignment: .leading)
+            .background(Glass(shape: shape, isLifted: isPicked || isOver)).overlay(shape.strokeBorder(isPicked ? Brand.accent : .clear, lineWidth: 2)).contentShape(shape)
+        }
+        .buttonStyle(Springy()).onHover { isOver = $0 }
+        .animation(isCalm ? nil : Motion.spring, value: isPicked).animation(isCalm ? nil : Motion.spring, value: isOver)
+        .accessibilityElement(children: .combine).accessibilityAddTraits(isPicked ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
 /// Shown once the free commands are used, or when someone wants to start early.
 struct PlanStep: View {
     @Bindable var model: AppModel
@@ -42,13 +79,13 @@ struct PlanStep: View {
 
     var body: some View {
         StepPage(title: title, detail: detail, model: model, onBack: canGoBack ? { model.cancel(); model.moveOn() } : nil) {
-            if model.access == .none { TrialTimeline(offer: model.offer) }
             if model.access != .unchecked {
                 HStack(spacing: 12) {
                     ForEach(PlanOffer.personal, id: \.self) { item in
-                        Choice(title: item.title, detail: item == .yearly ? "\(item.charged)\n\(item.badge ?? "")" : "\(item.charged)\n", isPicked: model.offer == item) { model.offer = item }
+                        PriceCard(offer: item, isPicked: model.offer == item) { model.offer = item }
                     }
-                }.disabled(model.isBusy || model.isWaitingForCard)
+                }.disabled(model.isBusy || model.isWaitingForCard).rises(1)
+                if model.access == .none { TrialTimeline(offer: model.offer).rises(2) }
                 HStack(spacing: 6) {
                     Text("Renews until you cancel. Cancel anytime.").foregroundStyle(Brand.soft)
                     Link("Terms") { model.openPage("terms.html") }
@@ -66,7 +103,7 @@ struct PlanStep: View {
         switch model.access {
         case .unchecked: return "Check again"
         case _ where model.isWaitingForCard: return "Open the page again"
-        case .none: return "Add my card"
+        case .none: return "Start my free week"
         default: return "Start again"
         }
     }
@@ -83,7 +120,7 @@ struct PlanStep: View {
         case .ended: return "Choose a plan to keep going. Cancel anytime."
         default:
             if model.plan?.isTeamFull == true { return "Your company’s team plan is full. Ask whoever pays for it, or choose your own." }
-            return (canGoBack ? "" : "Your \(FreeCommands.limit) free commands are used. ") + "You pay $0 today, on Stripe’s secure page."
+            return (canGoBack ? "" : "Your \(FreeCommands.limit) free commands are used. ") + "You pay $0 today. You add a card on Stripe’s secure page."
         }
     }
 }

@@ -16,10 +16,15 @@ struct TopBar: View {
             Spacer()
             if model.page == .settings {
                 Button { model.isMenuOpen.toggle() } label: {
-                    VStack(spacing: 5) { ForEach(0..<3, id: \.self) { _ in Capsule().frame(width: 17, height: 2) } }
+                    ZStack { // The three lines turn into a cross while the menu is open.
+                        ForEach(-1...1, id: \.self) { line in
+                            Capsule().frame(width: 17, height: 2).opacity(model.isMenuOpen && line == 0 ? 0 : 1)
+                                .rotationEffect(.degrees(model.isMenuOpen ? Double(line) * 45 : 0)).offset(y: model.isMenuOpen ? 0 : Double(line) * 7)
+                        }
+                    }
                         .frame(width: 40, height: 40).background(Glass(shape: Circle(), isLifted: isOver)).contentShape(.circle)
                 }
-                .buttonStyle(.plain).onHover { isOver = $0 }
+                .buttonStyle(Springy()).onHover { isOver = $0 }
                 .accessibilityLabel("Menu").accessibilityValue(model.isMenuOpen ? "Open" : "Closed")
             }
         }
@@ -36,11 +41,11 @@ struct Menu: View {
     var body: some View {
         HStack(alignment: .top, spacing: 30) {
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(Self.big, id: \.self) { tab in item(tab, font: Brand.title, height: 48) }
+                ForEach(Array(Self.big.enumerated()), id: \.element) { place, tab in item(tab, font: Brand.title, height: 48).rises(place) }
             }
             Spacer(minLength: 0)
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(Self.more, id: \.self) { tab in item(tab, font: Brand.body, height: 34) }
+                ForEach(Array(Self.more.enumerated()), id: \.element) { place, tab in item(tab, font: Brand.body, height: 34).rises(place + 2) }
                 Rectangle().fill(Brand.line).frame(height: 1).padding(.vertical, 8)
                 MenuItem(title: "Help and questions", font: Brand.body, height: 34) { close(); model.openPage("questions/") }
                 MenuItem(title: "Log out", font: Brand.body, height: 34) { close(); model.logOut() }
@@ -68,8 +73,9 @@ private struct MenuItem: View {
     var body: some View {
         Button(action: action) {
             Text(title).font(font).lineLimit(1).foregroundStyle(isPicked || isOver ? Brand.accent : Brand.text)
+                .offset(x: isOver ? 5 : 0).animation(Motion.spring, value: isOver)
                 .frame(maxWidth: .infinity, minHeight: height, alignment: .leading).contentShape(.rect)
         }
-        .buttonStyle(.plain).onHover { isOver = $0 }.accessibilityAddTraits(isPicked ? .isSelected : [])
+        .buttonStyle(Springy()).onHover { isOver = $0 }.accessibilityAddTraits(isPicked ? .isSelected : [])
     }
 }

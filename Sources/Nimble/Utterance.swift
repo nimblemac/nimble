@@ -13,7 +13,15 @@ final class Utterance {
     private var settled = ""
     private var reading: Task<Void, Error>?
 
+    /// The Mac's speech helper can stop just as it's needed. A second try starts a new one.
     static func prepare(hints: [String], isAccurate: Bool = false) async throws -> Utterance {
+        do { return try await make(hints: hints, isAccurate: isAccurate) } catch let problem as ActionError { throw problem } catch {
+            NSLog("Nimble: starting to listen failed, trying again: %@", String(describing: error))
+            return try await make(hints: hints, isAccurate: isAccurate)
+        }
+    }
+
+    private static func make(hints: [String], isAccurate: Bool) async throws -> Utterance {
         guard let locale = await SpeechFiles.english() else {
             throw ActionError(message: "Speech recognition isn't available on this Mac.")
         }

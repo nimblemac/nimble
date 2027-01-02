@@ -1,10 +1,12 @@
-/// The order of getting started: a few quick questions, an account, then 10 free commands. The plan and the AI come after those.
+/// The order of getting started: see it work once, a few quick questions, an account, then 10 free commands. The plan and the AI come after those.
 public enum SetupStep: Equatable, Sendable {
     case welcome, goal, source, work, textSize, signUp, microphone, practice, control, startUp, plan, connect, pictures, ready, done
 
     public struct Facts: Sendable {
-        public var hasGoal = false, hasSource = false, hasWork = false, hasTextSize = false, hasTried = false, hasUsedFree = false, hasStartUp = false
+        public var hasStarted = false, hasGoal = false, hasSource = false, hasWork = false, hasTextSize = false, hasTried = false, hasUsedFree = false, hasStartUp = false
         public var hasAccount = false, hasPlan = false, hasAI = false, hasFinished = false
+        /// They had an account on this Mac before, so they only logged out.
+        public var knowsNimble = false
         public var canHear = false, canClick = false, canSee = false
         public init() {}
     }
@@ -15,8 +17,10 @@ public enum SetupStep: Equatable, Sendable {
     }
 
     private static func beforeAccount(_ facts: Facts) -> SetupStep {
-        if facts.hasFinished || facts.hasTried { return .signUp } // They know Nimble already and only logged out.
-        if !facts.hasGoal { return .welcome }
+        if facts.hasFinished || facts.knowsNimble { return .signUp }
+        if !facts.hasStarted { return .welcome }
+        if !facts.hasTried { return facts.canHear ? .practice : .microphone }
+        if !facts.hasGoal { return .goal }
         if !facts.hasSource { return .source }
         if !facts.hasWork { return .work }
         return facts.hasTextSize ? .signUp : .textSize
@@ -34,13 +38,13 @@ public enum SetupStep: Equatable, Sendable {
     }
 
     /// The line at the top fills up twice: once on the way to the free commands, once after the plan has started.
-    private static let toHome: [SetupStep] = [.goal, .source, .work, .textSize, .signUp, .microphone, .practice, .control, .startUp]
+    private static let toHome: [SetupStep] = [.microphone, .practice, .goal, .source, .work, .textSize, .signUp, .control, .startUp]
     private static let afterPlan: [SetupStep] = [.connect, .pictures, .ready]
 
-    /// How far along the line at the top is. Nil hides it.
+    /// How far along the line at the top is. Nil hides it. Getting here already counts as the first part.
     public var progress: Double? {
         for part in [Self.toHome, Self.afterPlan] {
-            if let place = part.firstIndex(of: self) { return Double(place + 1) / Double(part.count) }
+            if let place = part.firstIndex(of: self) { return Double(place + 2) / Double(part.count + 1) }
         }
         return nil
     }
@@ -66,6 +70,20 @@ public enum Goal: String, CaseIterable, Sendable {
         case .fun: ["Play chess against a bot", "Put on some jazz", "Find a film for tonight"]
         }
     }
+}
+
+extension Goal {
+    /// The first things to say at home. All of them work without an AI.
+    public var tries: [String] {
+        switch self {
+        case .everyday: ["What’s the weather tomorrow?", "Turn the volume down", "Open my downloads"]
+        case .booking: ["Find hotels in Rome", "Directions to the airport", "What’s the weather tomorrow?"]
+        case .messages: ["Check my email", "Write an email", "Open my drafts"]
+        case .fun: ["Search YouTube for jazz", "Pause the music", "Open YouTube"]
+        }
+    }
+    /// A new one after each command that worked.
+    public func suggestion(after done: Int) -> String { tries[max(done, 0) % tries.count] }
 }
 
 /// Where they heard about Nimble. Saved with the account when they make one, and never needed.

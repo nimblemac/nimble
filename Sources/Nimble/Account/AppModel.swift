@@ -45,6 +45,7 @@ final class AppModel {
     @ObservationIgnored private var job: Task<Void, Never>?
     @ObservationIgnored private var watch: Task<Void, Never>?
     private static let checkEvery: Duration = .seconds(3)
+    private static let showPick: Duration = .milliseconds(380)
     private static let longestCheckout = 400
     private static let shareUsage: Duration = .seconds(UsageQueue.pause)
     private static let usagePerCheck = 4 // So the plan is checked every hour.
@@ -53,7 +54,7 @@ final class AppModel {
         self.hub = hub
         self.account = account
         read()
-        if UserDefaults.standard.string(forKey: "lastPerson") != nil { Preferences.shared.hasTried = true }
+        if knowsNimble { Preferences.shared.hasTried = true }
         if !email.isEmpty, connection != nil { Preferences.shared.hasFinishedSetup = true } // Set up before this introduction existed.
         page = nextPage()
     }
@@ -91,8 +92,13 @@ final class AppModel {
         isDeveloper = hub.isDeveloper
     }
 
+    /// Someone had an account on this Mac before.
+    private var knowsNimble: Bool { UserDefaults.standard.string(forKey: "lastPerson") != nil }
+
     private func nextPage() -> Page {
         var facts = SetupStep.Facts()
+        facts.hasStarted = Preferences.shared.hasStarted || Preferences.shared.hasGoal
+        facts.knowsNimble = knowsNimble
         facts.hasGoal = Preferences.shared.hasGoal
         facts.hasSource = Preferences.shared.hasSource
         facts.hasWork = Preferences.shared.hasWork
@@ -116,7 +122,7 @@ final class AppModel {
         case .textSize: return .textSize
         case .microphone: return .permission(.microphone)
         case .practice: return .practice
-        case .signUp: return Preferences.shared.hasFinishedSetup || UserDefaults.standard.string(forKey: "lastPerson") != nil ? .logIn : .signUp
+        case .signUp: return Preferences.shared.hasFinishedSetup || knowsNimble ? .logIn : .signUp
         case .control: return .permission(.control)
         case .pictures: return .permission(.pictures)
         case .plan: return .plan
@@ -144,6 +150,16 @@ final class AppModel {
         }
     }
 
+    func start() { Preferences.shared.hasStarted = true; moveOn() }
+
+    /// Shows the answer they picked for a moment, then goes on by itself.
+    func pick(_ goOn: @escaping () -> Void) {
+        let here = page
+        Task {
+            try? await Task.sleep(for: Self.showPick)
+            if page == here { goOn() }
+        }
+    }
     func choose(_ goal: Goal) { Preferences.shared.choose(goal); go(to: .source) }
     func heard(from place: HeardFrom?) { Preferences.shared.heard(from: place); go(to: .work) }
     func does(_ work: Work?) { Preferences.shared.does(work); go(to: .textSize) }

@@ -11,26 +11,25 @@ struct WelcomeStep: View {
                 Text("Use your Mac\nhands-free.").font(Brand.headline).tracking(-1.6).multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true).accessibilityAddTraits(.isHeader)
                 Text("Your first \(FreeCommands.limit) commands are free. No card needed.").foregroundStyle(Brand.soft).padding(.top, 14)
-                Button("Get started") { model.go(to: .goal) }.buttonStyle(.main).keyboardShortcut(.defaultAction).padding(.top, 22)
+                Button("Get started") { model.start() }.buttonStyle(.main).keyboardShortcut(.defaultAction).padding(.top, 22)
                 Link("I have an account") { model.go(to: .logIn) }.padding(.top, 14)
             }.padding(.horizontal, 40).padding(.bottom, 36)
         }
     }
 }
 
+// Picking an answer moves on by itself, so there is one click per question.
 struct GoalStep: View {
     let model: AppModel
-    @State private var picked: Goal? = Preferences.shared.hasGoal ? Preferences.shared.goal : nil
+    @State private var picked: Goal?
     var body: some View {
-        StepPage(title: "What would you like help with?", detail: "Your answers are saved with your account. They help us make Nimble better.", model: model, onBack: { model.go(to: .welcome) }) {
+        StepPage(title: "What would you like help with?", detail: "Your answers are saved with your account. They help us make Nimble better.", model: model) {
             VStack(spacing: 10) {
-                ForEach(Goal.allCases, id: \.self) { goal in
-                    Choice(title: goal.title, detail: "“\(goal.examples[0])”", isPicked: picked == goal) { picked = goal }
+                ForEach(Array(Goal.allCases.enumerated()), id: \.element) { place, goal in
+                    Choice(title: goal.title, detail: "“\(goal.examples[0])”", icon: goal.icon, isPicked: picked == goal) { picked = goal; model.pick { model.choose(goal) } }.rises(place)
                 }
             }
-        } buttons: {
-            Button("Next") { if let picked { model.choose(picked) } }.buttonStyle(.main).keyboardShortcut(.defaultAction).disabled(picked == nil)
-        }
+        } buttons: { EmptyView() }
     }
 }
 
@@ -38,14 +37,13 @@ struct SourceStep: View {
     let model: AppModel
     @State private var picked = Preferences.shared.heardFrom
     var body: some View {
-        StepPage(title: "Where did you hear about Nimble?", detail: "You can skip this one.", model: model, onBack: { model.go(to: .goal) }) {
+        StepPage(title: "Where did you hear about Nimble?", model: model, onBack: { model.go(to: .goal) }) {
             VStack(spacing: 10) {
-                ForEach(HeardFrom.allCases, id: \.self) { place in Choice(title: place.title, isPicked: picked == place) { picked = place } }
+                ForEach(Array(HeardFrom.allCases.enumerated()), id: \.element) { index, place in
+                    Choice(title: place.title, icon: place.icon, isPicked: picked == place) { picked = place; model.pick { model.heard(from: place) } }.rises(index)
+                }
             }
-        } buttons: {
-            Link("Skip") { model.heard(from: nil) }
-            Button("Next") { model.heard(from: picked) }.buttonStyle(.main).keyboardShortcut(.defaultAction).disabled(picked == nil)
-        }
+        } buttons: { Link("Skip") { model.heard(from: nil) } }
     }
 }
 
@@ -53,33 +51,66 @@ struct WorkStep: View {
     let model: AppModel
     @State private var picked = Preferences.shared.work
     var body: some View {
-        StepPage(title: "What do you do?", detail: "You can skip this one.", model: model, onBack: { model.go(to: .source) }) {
+        StepPage(title: "What do you do?", model: model, onBack: { model.go(to: .source) }) {
             VStack(spacing: 10) {
-                ForEach(Work.allCases, id: \.self) { item in Choice(title: item.title, isPicked: picked == item) { picked = item } }
+                ForEach(Array(Work.allCases.enumerated()), id: \.element) { place, item in
+                    Choice(title: item.title, icon: item.icon, isPicked: picked == item) { picked = item; model.pick { model.does(item) } }.rises(place)
+                }
             }
-        } buttons: {
-            Link("Skip") { model.does(nil) }
-            Button("Next") { model.does(picked) }.buttonStyle(.main).keyboardShortcut(.defaultAction).disabled(picked == nil)
-        }
+        } buttons: { Link("Skip") { model.does(nil) } }
     }
 }
 
 struct TextSizeStep: View {
     let model: AppModel
-    @State private var isLarge = Preferences.shared.isLargeText
+    @State private var isLarge: Bool?
     var body: some View {
         StepPage(title: "Which text is easier to read?", detail: "You can change it later in the menu.", model: model, onBack: { model.go(to: .work) }) {
             VStack(spacing: 10) {
-                option("Normal text", size: 17, isLargeOption: false)
-                option("Larger text", size: 24, isLargeOption: true)
+                option("Normal text", size: 17, icon: "textformat.size.smaller", isLargeOption: false).rises()
+                option("Larger text", size: 24, icon: "textformat.size.larger", isLargeOption: true).rises(1)
             }
-        } buttons: {
-            Button("Next") { model.choose(isLargeText: isLarge) }.buttonStyle(.main).keyboardShortcut(.defaultAction)
+        } buttons: { EmptyView() }
+    }
+    private func option(_ title: String, size: Double, icon: String, isLargeOption: Bool) -> some View {
+        Choice(title: title, icon: icon, font: Brand.font(size, weight: 560), isPicked: isLarge == isLargeOption) {
+            isLarge = isLargeOption
+            model.pick { model.choose(isLargeText: isLargeOption) }
         }
     }
-    private func option(_ title: String, size: Double, isLargeOption: Bool) -> some View {
-        Choice(title: title, isPicked: isLarge == isLargeOption) { isLarge = isLargeOption }
-            .overlay(alignment: .trailing) { Text("Aa").font(.system(size: size + 6)).padding(.trailing, 20).accessibilityHidden(true) }
+}
+
+private extension Goal {
+    var icon: String {
+        switch self {
+        case .everyday: "macwindow"
+        case .booking: "cart"
+        case .messages: "envelope"
+        case .fun: "music.note"
+        }
+    }
+}
+
+private extension HeardFrom {
+    var icon: String {
+        switch self {
+        case .tiktok: "play.rectangle"
+        case .friend: "person.2"
+        case .search: "magnifyingglass"
+        case .video: "play.tv"
+        case .other: "ellipsis"
+        }
+    }
+}
+
+private extension Work {
+    var icon: String {
+        switch self {
+        case .work: "briefcase"
+        case .study: "book"
+        case .retired: "sun.max"
+        case .other: "ellipsis"
+        }
     }
 }
 
@@ -111,6 +142,7 @@ struct FirstWin: View {
         ZStack(alignment: .bottom) {
             if GlassMark.page != nil { GlassMark(isShining: true).accessibilityHidden(true) } else { Glow() }
             VStack(spacing: 0) {
+                Image(systemName: "checkmark.circle.fill").font(.system(size: 34)).foregroundStyle(Brand.accent).accessibilityHidden(true).rises().padding(.bottom, 10)
                 Text("It worked!").font(Brand.headline).tracking(-1.6).accessibilityAddTraits(.isHeader)
                 Text("You said it, and your Mac did it.").foregroundStyle(Brand.soft).padding(.top, 14)
                 Button("Next", action: model.finishPractice).buttonStyle(.main).keyboardShortcut(.defaultAction).padding(.top, 22)
@@ -137,14 +169,15 @@ struct IdeaList: View {
     var withAI = "With your AI"
     var body: some View {
         LazyVGrid(columns: [GridItem(.adaptive(minimum: narrowest), spacing: 14, alignment: .top)], spacing: 14) {
-            ForEach(Ideas.instant) { group in IdeaCard(icon: group.icon, title: group.title, phrases: group.phrases) }
-            IdeaCard(icon: "sparkles", title: withAI, phrases: Array(Ideas.needsAI.prefix(3)))
+            ForEach(Array(Ideas.instant.enumerated()), id: \.element.id) { place, group in IdeaCard(icon: group.icon, title: group.title, phrases: group.phrases).rises(place + 1) }
+            IdeaCard(icon: "sparkles", title: withAI, phrases: Array(Ideas.needsAI.prefix(3))).rises(Ideas.instant.count + 1)
         }
     }
 }
 
 private struct IdeaCard: View {
     let icon: String, title: String, phrases: [String]
+    @State private var isOver = false
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 10) {
@@ -153,7 +186,8 @@ private struct IdeaCard: View {
             }.padding(.bottom, 2)
             ForEach(phrases, id: \.self) { Text("“\($0)”").foregroundStyle(Brand.soft).fixedSize(horizontal: false, vertical: true) }
         }
-        .padding(20).frame(maxWidth: .infinity, alignment: .topLeading).background(Glass(shape: RoundedRectangle(cornerRadius: 24, style: .continuous)))
+        .padding(20).frame(maxWidth: .infinity, alignment: .topLeading).background(Glass(shape: RoundedRectangle(cornerRadius: 24, style: .continuous), isLifted: isOver))
+        .offset(y: isOver ? -3 : 0).onHover { isOver = $0 }.animation(Motion.spring, value: isOver)
         .accessibilityElement(children: .combine)
     }
 }
@@ -174,6 +208,7 @@ struct PermissionStep: View {
                 }
             }
         } buttons: {
+            if item == .microphone && model.email.isEmpty { Link("Not now", action: model.finishPractice) } // They can still look around first.
             if hasAsked && item == .pictures { Link("I switched it on", action: Permission.reopenNimble) }
             Button(hasAsked ? "Ask again" : "Allow \(item.title)") { hasAsked = true; Task { await item.ask() } }.buttonStyle(.main).keyboardShortcut(.defaultAction)
         }

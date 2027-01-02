@@ -30,7 +30,7 @@ struct Detail: View {
     }
 }
 
-/// One small thing per screen: what it is, what to do, and the buttons always in the same place at the bottom.
+/// One small thing per screen: what it is, what to do, and the buttons right below it.
 struct StepPage<Content: View, Buttons: View>: View {
     let title: String
     var detail = ""
@@ -40,25 +40,23 @@ struct StepPage<Content: View, Buttons: View>: View {
     @ViewBuilder let buttons: Buttons
 
     var body: some View {
-        VStack(spacing: 0) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 28) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Heading(title)
-                        if !detail.isEmpty { Detail(detail) }
-                    }
-                    content
-                    Message(model: model)
-                }
-                .frame(maxWidth: 520, alignment: .leading).frame(maxWidth: .infinity)
-                .padding(.horizontal, 40).padding(.top, 40).padding(.bottom, 24)
-            }.scrollBounceBehavior(.basedOnSize)
-            HStack(spacing: 18) {
-                if let onBack { Button("Back", action: onBack).buttonStyle(.quiet).disabled(model.isBusy) }
-                Spacer()
-                buttons
-            }.frame(maxWidth: 520).padding(.horizontal, 40).padding(.top, 14).padding(.bottom, 30)
-        }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 28) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Heading(title)
+                    if !detail.isEmpty { Detail(detail) }
+                }.rises()
+                content
+                Message(model: model)
+                HStack(spacing: 18) {
+                    if let onBack { Button("Back", action: onBack).buttonStyle(.quiet).disabled(model.isBusy) }
+                    Spacer()
+                    buttons
+                }.rises(3)
+            }
+            .frame(maxWidth: 520, alignment: .leading).frame(maxWidth: .infinity)
+            .padding(.horizontal, 40).padding(.top, 44).padding(.bottom, 36)
+        }.scrollBounceBehavior(.basedOnSize)
     }
 }
 
@@ -69,6 +67,7 @@ struct Push: ButtonStyle {
     var height = 50.0
     var isGlass = false
     @Environment(\.isEnabled) private var isEnabled
+    @Environment(\.accessibilityReduceMotion) private var isCalm
     @State private var isOver = false
 
     func makeBody(configuration: Configuration) -> some View {
@@ -83,9 +82,9 @@ struct Push: ButtonStyle {
                 }
             }
             .overlay(Capsule().fill(.black.opacity(configuration.isPressed ? 0.14 : 0)))
-            .scaleEffect(configuration.isPressed ? 0.98 : 1)
+            .scaleEffect(isCalm ? 1 : configuration.isPressed ? 0.95 : isOver && isEnabled ? 1.025 : 1)
             .opacity(isEnabled ? 1 : 0.45).contentShape(.capsule).onHover { isOver = $0 }
-            .animation(.easeOut(duration: 0.15), value: isOver)
+            .animation(Motion.spring, value: isOver).animation(Motion.spring, value: configuration.isPressed)
     }
 }
 
@@ -126,37 +125,55 @@ struct Field: View {
             .accessibilityLabel(label).padding(.horizontal, 20).frame(minHeight: 50)
             .background(.white, in: .rect(cornerRadius: 22, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(isFocused ? Brand.accent : Brand.shade.opacity(0.5), lineWidth: isFocused ? 2 : 1))
+            .background(RoundedRectangle(cornerRadius: 26, style: .continuous).fill(Brand.mint.opacity(isFocused ? 0.28 : 0)).padding(-4)).animation(.easeOut(duration: 0.2), value: isFocused)
         }
         .contentShape(.rect).onTapGesture { isFocused = true }
         .onAppear { if startsFocused { isFocused = true } }
     }
 }
 
-/// One of a few answers. A ring and a tick show which one is picked, not only a color.
+/// One of a few answers. A tick shows which one is picked, not only a color.
 struct Choice: View {
     let title: String
     var detail = ""
+    var icon: String?
+    var font = Brand.strong
     let isPicked: Bool
     let action: () -> Void
     @State private var isOver = false
+    @Environment(\.accessibilityReduceMotion) private var isCalm
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 20, style: .continuous)
         Button(action: action) {
             HStack(spacing: 14) {
-                Image(systemName: isPicked ? "checkmark.circle.fill" : "circle").font(Brand.body).foregroundStyle(isPicked ? Brand.accent : Brand.soft)
+                if let icon {
+                    Image(systemName: icon).font(.system(size: 17, weight: .medium)).foregroundStyle(isPicked ? .white : Brand.accent)
+                        .frame(width: 40, height: 40).background(isPicked ? Brand.accent : Brand.mint.opacity(0.2), in: .rect(cornerRadius: 13, style: .continuous))
+                }
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(title).font(Brand.strong)
+                    Text(title).font(font)
                     if !detail.isEmpty { Text(detail).font(Brand.small).foregroundStyle(Brand.soft) }
                 }
                 Spacer(minLength: 0)
+                Image(systemName: isPicked ? "checkmark.circle.fill" : "circle").font(.system(size: 21)).foregroundStyle(isPicked ? Brand.accent : Brand.soft.opacity(0.6))
+                    .contentTransition(.symbolEffect(.replace))
             }
-            .foregroundStyle(Brand.text).multilineTextAlignment(.leading).padding(.horizontal, 18).padding(.vertical, 8).frame(minHeight: 58)
+            .foregroundStyle(Brand.text).multilineTextAlignment(.leading).padding(.leading, icon == nil ? 20 : 12).padding(.trailing, 18).padding(.vertical, 9).frame(minHeight: 60)
             .background(Glass(shape: shape, isLifted: isPicked || isOver))
             .overlay(shape.strokeBorder(isPicked ? Brand.accent : .clear, lineWidth: 2)).contentShape(shape)
         }
-        .buttonStyle(.plain).onHover { isOver = $0 }
+        .buttonStyle(Springy()).onHover { isOver = $0 }
+        .animation(isCalm ? nil : Motion.spring, value: isPicked).animation(isCalm ? nil : Motion.spring, value: isOver)
         .accessibilityElement(children: .combine).accessibilityAddTraits(isPicked ? [.isButton, .isSelected] : .isButton)
+    }
+}
+
+/// Gives a little when pressed, and springs back.
+struct Springy: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label.scaleEffect(configuration.isPressed && !isCalm ? 0.97 : 1).animation(Motion.spring, value: configuration.isPressed)
     }
 }
 
@@ -210,7 +227,7 @@ struct Message: View {
                 .font(Brand.strong).foregroundStyle(isProblem ? Brand.problem : Brand.accent).fixedSize(horizontal: false, vertical: true)
                 .accessibilityElement(children: .combine)
                 .onAppear { AccessibilityNotification.Announcement(text).post() }
-                .id(text)
+                .id(text).rises()
         }
     }
 }
