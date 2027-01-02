@@ -14,6 +14,8 @@ final class VoiceListener {
     /// Music, a video or a call is coming out of the speakers.
     var onPlaying: ((Bool) -> Void)?
     private(set) var isMacPlaying = false
+    /// Other ways to read what was said last.
+    private(set) var guesses: [String] = []
 
     private var engine: AVAudioEngine?
     private var soundCheck: Task<Void, Never>?
@@ -164,7 +166,7 @@ final class VoiceListener {
             do {
                 async let next = Utterance.prepare(hints: hints)
                 let text = try await done.finish()
-                if source == run { onSpeechEnd?(text) }
+                if source == run { guesses = done.guesses; onSpeechEnd?(text) }
                 let ready = try await next
                 if source == run { use(ready) } else { await ready.cancel() }
             } catch { if source == run { onProblem?("I stopped hearing you: \(error.localizedDescription)") } }

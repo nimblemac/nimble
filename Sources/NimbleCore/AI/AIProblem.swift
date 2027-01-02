@@ -4,6 +4,7 @@ import Foundation
 public enum AIProblem: LocalizedError, Equatable, Sendable {
     case notConnected, badKey, signInAgain, noCredit, planLimit, planNotEligible, tooFast, busy, tooSlow, offline
     case claudeMissing, claudeSignedOut
+    case localMissing, localStopped
     case modelMissing, pictureNotSupported, declined, unreadable, failed(Int)
 
     public var errorDescription: String? {
@@ -12,6 +13,8 @@ public enum AIProblem: LocalizedError, Equatable, Sendable {
         case .badKey: "Your AI key was refused. Check it in Settings."
         case .signInAgain: "Sign in to ChatGPT again."
         case .claudeMissing: "I can't find Claude Code on this Mac."
+        case .localMissing: "Nimble’s AI isn’t on this Mac yet. Download it in Settings."
+        case .localStopped: "Nimble’s AI couldn’t start. Close a few apps and try again."
         case .claudeSignedOut: "Sign in to Claude Code on this Mac again."
         case .noCredit: "Your AI account is out of credit."
         case .planLimit: "You've reached your ChatGPT plan's limit for now."
@@ -28,7 +31,7 @@ public enum AIProblem: LocalizedError, Equatable, Sendable {
         }
     }
 
-    public var needsSetup: Bool { [.notConnected, .badKey, .signInAgain, .planNotEligible, .modelMissing, .claudeMissing, .claudeSignedOut].contains(self) }
+    public var needsSetup: Bool { [.notConnected, .badKey, .signInAgain, .planNotEligible, .modelMissing, .claudeMissing, .claudeSignedOut, .localMissing].contains(self) }
     var isWorthRetrying: Bool { self == .busy }
 
     static func from(status: Int, body: Data, provider: AIProvider) -> AIProblem {

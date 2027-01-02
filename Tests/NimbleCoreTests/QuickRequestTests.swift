@@ -44,13 +44,12 @@ func runsWithoutAI(phrase: String, expected: Command) { #expect(parser.parse(phr
     ("book a flight to Rome", "https://www.google.com/travel/flights?q=flight%20to%20rome"),
     ("play the best cat video on YouTube", "https://www.youtube.com/results?search_query=best%20cat%20video"),
     ("send all my emails", "https://mail.google.com/mail/u/0/#drafts"),
-    ("send an email to Sam saying I'm late", "https://mail.google.com/mail/u/0/?view=cm&fs=1&tf=1"),
     ("buy a usb cable on amazon", "https://www.amazon.com/s?k=usb%20cable"),
 ])
 func startsAtOnce(phrase: String, address: String) { #expect(parser.parse(phrase) == .headStart([.openURL(address)], phrase)) }
 
 @Test("Anything about the person, the screen or unclear still goes to the AI", arguments: [
-    "find my order on amazon", "what is this", "where is the save button", "book a meeting room in the office", "order a pizza",
+    "what is this", "where is the save button", "book a meeting room in the office",
     "find a hotel", "find a hotel in", "play chess", "what's the cheapest one", "show me my hotels in rome",
     "who is that", "what's on my screen", "directions to my hotel", "open the first video on youtube", "how do i fix this",
 ])

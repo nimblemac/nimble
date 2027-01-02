@@ -4,11 +4,135 @@ import SwiftUI
 
 struct ConnectStep: View {
     let model: AppModel
+    @State private var isPickingOther = false
+    private var cannotRun: Bool { model.local.misfit == .memory }
+    private var showsOther: Bool { isPickingOther || cannotRun }
+
     var body: some View {
-        StepPage(title: "Connect your AI", detail: "\(Ideas.whenAI) Everything else works without it.", model: model) {
-            AIBenefits().rises(1)
-            AIChooser(model: model).rises(2)
-        } buttons: { EmptyView() }
+        StepPage(title: showsOther ? "Connect your AI" : model.local.state == .ready ? "Nimble’s AI is ready" : "Get Nimble’s AI",
+                 detail: showsOther ? "\(Ideas.whenAI) Everything else works without it." : "For when Nimble has to read, choose or write for you. Nothing to connect, and it runs only on your Mac.", model: model) {
+            if showsOther {
+                if cannotRun { Detail(ModelFit.Problem.memory.text) }
+                AIChooser(model: model).rises(1)
+            } else {
+                if model.local.state == .missing { AIBenefits().rises(1) } // Once it's on its way, how far it is matters more.
+                LocalAICard(model: model).rises(2)
+                if model.local.isOnItsWay, AppSetup.current.hasChatGPT { ChatGPTBackup(model: model).rises(3) }
+            }
+        } buttons: {
+            if model.local.isOnItsWay && !showsOther { Button("Continue") { model.moveOn() }.buttonStyle(.main) } else {
+                if showsOther, !cannotRun { Link("Use Nimble’s AI") { isPickingOther = false; model.problem = "" } } else if !showsOther { Link("Use another AI") { isPickingOther = true } }
+                if !model.access.isAllowed { Link("Not now", action: model.skipAI) }
+            }
+        }
+    }
+}
+
+/// The small second choice. Nimble's own AI stays first.
+struct ChatGPTBackup: View {
+    let model: AppModel
+    var body: some View {
+        if model.hasChatGPT { Label("ChatGPT helps when it gets stuck", systemImage: "checkmark").font(Brand.small).foregroundStyle(Brand.soft) } else {
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 18) {
+                    Link("Have ChatGPT? Connect it for the hard ones", action: model.connectChatGPT)
+                    if model.isBusy { Link("Cancel", action: model.cancel) }
+                }
+                Detail("When Nimble’s AI gets stuck, what’s on your screen goes to ChatGPT.")
+            }
+        }
+    }
+}
+
+/// One button, then how far it is. The same card in setup and in Settings.
+struct LocalAICard: View {
+    let model: AppModel
+    private var local: LocalModel { model.local }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            switch local.state {
+            case .missing:
+                Button { model.downloadAI() } label: { Label("Download · \(ModelFit.size(local.total))", systemImage: "arrow.down").frame(maxWidth: .infinity) }.buttonStyle(.main)
+                Text("About 6 minutes on fast internet. You can use Nimble meanwhile.").font(Brand.small).foregroundStyle(Brand.soft).frame(maxWidth: .infinity)
+            case .downloading, .paused, .checking: progress
+            case .ready: Label("Nimble’s AI is ready", systemImage: "checkmark.circle.fill").font(Brand.strong).foregroundStyle(Brand.accent)
+            }
+            if !local.problem.isEmpty {
+                Label(local.problem, systemImage: "exclamationmark.triangle.fill").font(Brand.strong).foregroundStyle(Brand.problem).fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .onAppear(perform: local.look)
+    }
+
+    private var progress: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline) {
+                Text("\(local.percent)%").font(Brand.headline).tracking(-1.6).monospacedDigit()
+                Spacer()
+                if local.state == .downloading { Button("Pause", action: local.pause).buttonStyle(.quiet) }
+                if local.state == .paused { Button("Continue download", action: model.downloadAI).buttonStyle(.quiet) }
+            }
+            DownloadBar(local: local)
+            Text(local.state == .paused ? "Paused · \(local.amount)" : local.amount).font(Brand.small).foregroundStyle(Brand.soft).monospacedDigit()
+        }
+        .padding(22).background(Glass(shape: RoundedRectangle(cornerRadius: 24, style: .continuous)))
+    }
+}
+
+/// On the home page, so nobody has to go looking for how far it is. It says so once it's ready, then goes with the next visit.
+struct DownloadCard: View {
+    let model: AppModel
+    private var local: LocalModel { model.local }
+    var body: some View {
+        if local.isBusy || local.state == .paused || local.hasJustArrived {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    Text(local.state == .ready ? "Nimble’s AI is ready" : "Nimble’s AI").font(Brand.strong)
+                    Spacer()
+                    if local.state == .downloading { Button("Pause", action: local.pause).buttonStyle(.quiet) }
+                    if local.state == .paused { Button("Continue download", action: model.downloadAI).buttonStyle(.quiet) }
+                    if local.state != .ready { Text("\(local.percent)%").font(Brand.title).tracking(-1).monospacedDigit() }
+                }
+                if local.state == .ready { Text("It can now read, choose and write for you.").font(Brand.small).foregroundStyle(Brand.soft) } else {
+                    DownloadBar(local: local)
+                    Text(local.problem.isEmpty ? (local.state == .paused ? "Paused · \(local.amount)" : local.amount) : local.problem)
+                        .font(Brand.small).foregroundStyle(local.problem.isEmpty ? Brand.soft : Brand.problem).monospacedDigit().fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .padding(22).background(Glass(shape: RoundedRectangle(cornerRadius: 24, style: .continuous)))
+            .onDisappear { local.hasJustArrived = false }
+        }
+    }
+}
+
+/// In the top bar on every other page. A ring that fills up, and the number.
+struct DownloadPill: View {
+    let model: AppModel
+    private var isShownBelow: Bool { model.page == .connect || (model.page == .settings && [.home, .ai].contains(model.tab)) }
+    var body: some View {
+        if model.local.isBusy || model.local.state == .paused, !isShownBelow {
+            HStack(spacing: 9) {
+                ZStack {
+                    Circle().stroke(Brand.shade.opacity(0.16), lineWidth: 3)
+                    Circle().trim(from: 0, to: model.local.share).stroke(Brand.accent, style: .init(lineWidth: 3, lineCap: .round)).rotationEffect(.degrees(-90))
+                }.frame(width: 16, height: 16)
+                Text(model.local.state == .paused ? "AI paused at \(model.local.percent)%" : "AI \(model.local.percent)%").font(Brand.small).monospacedDigit()
+            }
+            .padding(.horizontal, 14).frame(height: 34).background(Glass(shape: Capsule()))
+            .accessibilityElement(children: .ignore).accessibilityLabel("Nimble’s AI, \(model.local.percent) percent downloaded")
+        }
+    }
+}
+
+private struct DownloadBar: View {
+    let local: LocalModel
+    @Environment(\.accessibilityReduceMotion) private var isCalm
+    var body: some View {
+        Capsule().fill(Brand.shade.opacity(0.14)).frame(height: 10)
+            .overlay(alignment: .leading) { GeometryReader { area in Capsule().fill(Brand.accent).frame(width: max(10, area.size.width * local.share)) } }
+            .animation(isCalm ? nil : .smooth(duration: 0.6), value: local.share)
+            .accessibilityElement().accessibilityLabel("Download").accessibilityValue("\(local.percent) percent")
     }
 }
 

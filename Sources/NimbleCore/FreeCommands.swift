@@ -26,8 +26,8 @@ public enum Ideas {
         Group(title: "Writes for you", icon: "pencil.line", phrases: ["Reply to Sam’s last email"]),
         Group(title: "Fills in forms", icon: "list.bullet.rectangle", phrases: ["Fill in this form for me"]),
         Group(title: "Helps you choose", icon: "arrow.left.arrow.right", phrases: ["Compare these two phones"]),
-        Group(title: "Finds the right one", icon: "magnifyingglass", phrases: ["Find running shoes under $100"]),
+        Group(title: "Finds the right one", icon: "magnifyingglass", phrases: ["Which of these is the best deal?"]),
     ]
     public static let needsAI = withAI.flatMap(\.phrases)
-    public static let whenAI = "Nimble only asks your AI when it has to read the screen, choose, or write for you."
+    public static let whenAI = "Nimble only uses AI when it has to read the screen, choose, or write for you."
 }

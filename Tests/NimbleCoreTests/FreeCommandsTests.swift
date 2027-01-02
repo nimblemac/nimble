@@ -18,7 +18,7 @@ private let parser = CommandParser(appNames: ["Notes", "Calculator", "Safari", "
 
 @Test(arguments: Ideas.needsAI) func everyIdeaSaidToNeedAIReallyDoes(_ phrase: String) {
     switch parser.parse(phrase) {
-    case .needsAI, .headStart: break
+    case .needsAI, .headStart, .write, .reply: break
     default: Issue.record("“\(phrase)” works without the AI")
     }
 }

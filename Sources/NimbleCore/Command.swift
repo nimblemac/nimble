@@ -36,12 +36,19 @@ public enum Command: Equatable, Sendable {
     case openResult(Int)
     /// Takes back what Nimble did for the request before this one.
     case undoLast
+    /// Closes the page or app Nimble opened last.
+    case closeLast
+    /// Closes the newest few that Nimble opened, such as "close both tabs". Nil means every one.
+    case closeOpened(Int?)
+    /// Closes the tab of one website, such as "close YouTube".
+    case closeSite(String)
     case stop
+    case mac(MacAction)
 
     /// Succeeds visibly or fails with an error, so it needs no second look.
     public var isSelfEvident: Bool {
         switch self {
-        case .openApp, .quitApp, .openURL, .searchWeb, .placeWindow, .volume, .media, .openResult, .scroll, .undoLast: true
+        case .openApp, .quitApp, .openURL, .searchWeb, .placeWindow, .volume, .media, .openResult, .scroll, .undoLast, .closeLast, .closeOpened, .closeSite, .mac: true
         default: false
         }
     }
@@ -55,10 +62,13 @@ public enum ParseResult: Equatable, Sendable {
     /// These run at once, then the AI goes on with the whole request.
     case headStart([Command], String)
     case needsAI(String)
+    /// The AI writes the text, and Nimble does the rest.
+    case write(MailRequest)
+    case reply(MailReply)
 
     public var asksAI: Bool {
         switch self {
-        case .headStart, .needsAI: true
+        case .headStart, .needsAI, .write, .reply: true
         case .empty, .local, .localThenAsk: false
         }
     }
@@ -68,7 +78,7 @@ public enum ParseResult: Equatable, Sendable {
         switch self {
         case .empty, .local: nil
         case .headStart, .localThenAsk: .milliseconds(250)
-        case .needsAI: .milliseconds(600)
+        case .needsAI, .write, .reply: .milliseconds(600)
         }
     }
 }

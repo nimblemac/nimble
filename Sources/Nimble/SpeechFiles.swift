@@ -44,7 +44,7 @@ enum SpeechFiles {
     }
 
     static func live(_ locale: Locale) -> SpeechTranscriber {
-        SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults], attributeOptions: [])
+        SpeechTranscriber(locale: locale, transcriptionOptions: [], reportingOptions: [.volatileResults, .fastResults, .alternativeTranscriptions], attributeOptions: [])
     }
 
     static func getReady(_ transcriber: SpeechTranscriber, locale: Locale) async throws {

@@ -11,6 +11,7 @@ struct BarState {
     var why = ""
     var facts = ""
     var needsSignIn = false
+    var offersHelp = false
     var isTyping = false
     /// Set when the bar lives in the notch.
     var notch: CGSize?
@@ -55,11 +56,11 @@ struct PanelView: View {
         BarView(state: BarState(mode: controller.mode, status: controller.status, heard: controller.heard,
                                 level: controller.level, question: controller.pending?.summary,
                                 why: controller.why, facts: controller.facts,
-                                needsSignIn: controller.needsSignIn, isTyping: isTyping, notch: notch?.size, isOpen: isOpen),
+                                needsSignIn: controller.needsSignIn, offersHelp: controller.offersHelp, isTyping: isTyping, notch: notch?.size, isOpen: isOpen),
                 actions: BarActions(toggle: controller.toggleListening, stop: controller.stop, dismiss: controller.dismissDetails, signIn: onSetUp,
                                     showTyping: { isTyping.toggle(); if isTyping { onType() } },
                                     answer: controller.respond,
-                                    submit: { controller.submit($0); isTyping = false }, resize: onResize))
+                                    submit: { controller.type($0); isTyping = false }, resize: onResize))
             .modifier(Floating(isOn: notch == nil, onResize: onResize))
             .onHover { _ in pointer.check() }
             .task(id: pointer.isInside) { // Passing by on the way to a menu doesn't open it.
@@ -160,7 +161,10 @@ struct BarView: View {
 
     private var details: some View {
         HStack(alignment: .top, spacing: 8) {
-            Text(state.why).lineLimit(3).fixedSize(horizontal: false, vertical: true).frame(maxWidth: .infinity, alignment: .leading)
+            VStack(alignment: .leading, spacing: 9) {
+                Text(state.why).lineLimit(3).fixedSize(horizontal: false, vertical: true)
+                if state.offersHelp { Button(action: actions.signIn) { choice("Try this with ChatGPT?", glow, state.notch == nil ? .white : .black) } }
+            }.frame(maxWidth: .infinity, alignment: .leading)
             Button(action: actions.dismiss) { Image(systemName: "xmark").font(.system(size: 10, weight: .bold)).padding(4).contentShape(.rect) }
                 .foregroundStyle(words.opacity(0.7)).accessibilityLabel("Close")
         }.padding(.horizontal, 5).padding(.top, 6)

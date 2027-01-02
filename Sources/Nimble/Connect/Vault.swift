@@ -3,7 +3,7 @@ import NimbleCore
 
 /// Where sign-ins and AI keys are kept, encrypted. Passwords are never saved anywhere.
 struct Vault: Sendable {
-    enum Item: String, CaseIterable { case session, plan, chatGPT, chatGPTClient, aiKey, connection, host, developer }
+    enum Item: String, CaseIterable { case session, plan, chatGPT, chatGPTClient, aiKey, connection, helper, host, developer }
 
     private let box: SafeBox
     static let main = Vault(service: Bundle.main.bundleIdentifier ?? "nimble")

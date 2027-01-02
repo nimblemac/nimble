@@ -15,6 +15,8 @@ Accounts, payments and the website run on our own server. That code is not in th
 
 ## Try it
 
+Nimble runs its own AI with [llama.cpp](https://github.com/ggml-org/llama.cpp/releases). Download build b13876 for macOS on Apple silicon, and put `llama-server`, its `.dylib` files and its `LICENSE` in a folder named `runner/`. Then:
+
 ```
 ./build-app.sh preview
 ```
@@ -29,4 +31,4 @@ The code is open source under the [GNU GPL, version 3](LICENSE). If you share a 
 
 The license does not cover the Nimble name and logo. Please give your own version another name and look.
 
-The typeface is [Mona Sans](Resources/mona-sans-LICENSE.txt) and the 3D library is [three.js](Resources/three-LICENSE.txt). Each has its own license.
+The typeface is [Mona Sans](Resources/mona-sans-LICENSE.txt), the 3D library is [three.js](Resources/three-LICENSE.txt), and the AI runs on llama.cpp (MIT). The AI itself, Holo 3.1 9B (Apache 2.0), is downloaded by the app. Each has its own license.

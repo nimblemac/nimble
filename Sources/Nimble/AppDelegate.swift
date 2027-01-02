@@ -7,6 +7,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private var window: NSWindow?
     private var controller: Controller?
     private var model: AppModel?
+    /// macOS can hand over the website's link before everything is ready.
+    private var cameFromWebsite = false
     private var menuItem: NSStatusItem?
     private static let busyCheck: Duration = .seconds(2)
     private static let shortcutTries = 10
@@ -20,6 +22,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         controller.blocker = { model.blocker }
         controller.freeLeft = { model.freeLeft }
         controller.onFreeCommand = model.countFree
+        controller.aiWait = { model.aiWait }
         controller.openWindow = { [weak self] in model.moveOn(); self?.openWindow() }
         model.onConnected = controller.aiChanged
         model.onUpdate = { [weak self] in
@@ -28,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 self?.openWindow()
             }
         }
+        controller.onRing = { [weak self] in self?.showBar() }
         model.onFinish = { [weak self] in self?.showBar() }
         model.onReady = { [weak self] in self?.window?.close() }
         controller.onPracticed = { [weak self] in
@@ -46,8 +50,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             keepAskingForShortcut(model)
         }
         model.keepChecking()
-        if model.page == .settings || isOpenedByMac { showBar() } else { openWindow() }
+        if cameFromWebsite { model.openedFromWebsite(); openWindow() } else if model.page == .settings || isOpenedByMac { showBar() } else { openWindow() }
     }
+
+    /// Only the one address the website's button uses. Nothing in it can choose what is downloaded.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        guard urls.contains(where: { ["nimble", "nimble-test"].contains($0.scheme) && $0.host() == "ai" }) else { return }
+        guard let model else { return cameFromWebsite = true }
+        model.openedFromWebsite()
+        openWindow()
+    }
+
+    func applicationWillTerminate(_ notification: Notification) { LocalAI.stopLeftover() }
 
     /// Opened at startup, not by the person, so no window gets in their way.
     private var isOpenedByMac: Bool {

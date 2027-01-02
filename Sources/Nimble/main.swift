@@ -71,6 +71,92 @@ if let flag = CommandLine.arguments.firstIndex(of: "--do"), CommandLine.argument
     exit(0)
 }
 
+// Does a fresh Nimble find the AI another one downloaded? Usage: --find-ai
+if CommandLine.arguments.contains("--find-ai") {
+    print(ModelStore.isReady ? "had it already" : "not here yet", "->", ModelStore.find() ? "found" : "not found", ModelStore.folder.path)
+    exit(0)
+}
+
+// Goes on with an almost finished made-up file, so only the last 1000 bytes of the real one are fetched. It must end as "damaged". Usage: --resume-check
+if CommandLine.arguments.contains("--resume-check") {
+    Task {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), file = ModelStore.parts[1]
+        do {
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+            FileManager.default.createFile(atPath: file.partial(in: folder).path, contents: nil)
+            let handle = try FileHandle(forWritingTo: file.partial(in: folder))
+            try handle.truncate(atOffset: UInt64(file.size - 1000))
+            try handle.close()
+            try await Downloader(pauses: []).fetch(file, from: ModelStore.source, to: folder, progress: { print("has", $0, "of", file.size) })
+            print("kept a wrong file")
+        } catch { print("ended with:", error) }
+        try? FileManager.default.removeItem(at: folder)
+        exit(0)
+    }
+    dispatchMain()
+}
+
+// Downloads the smaller of the two real files into a folder of its own, checks it and deletes it. Usage: --speed-check
+if CommandLine.arguments.contains("--speed-check") {
+    Task {
+        let folder = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString), file = ModelStore.parts[1], clock = ContinuousClock()
+        do {
+            let start = clock.now
+            try await Downloader().fetch(file, from: ModelStore.source, to: folder, progress: { _ in }, checking: {
+                let seconds = (clock.now - start) / .seconds(1)
+                print(String(format: "%.0f MB in %.1f s, %.1f MB a second", Double(file.size) / 1e6, seconds, Double(file.size) / 1e6 / seconds))
+            })
+            print("whole and genuine:", file.isWhole(at: folder.appending(path: file.name)))
+        } catch { print("ended with:", error) }
+        try? FileManager.default.removeItem(at: folder)
+        exit(0)
+    }
+    dispatchMain()
+}
+
+// Starts Nimble's own AI and asks it about made-up screens. Nothing is clicked. Usage: --local, with NIMBLE_RUNNER, NIMBLE_MODEL and NIMBLE_VISION set.
+if CommandLine.arguments.contains("--local") {
+    Task {
+        let local = LocalAI(), clock = ContinuousClock()
+        do {
+            let line: LocalAI.Line
+            let start = clock.now
+            line = try await local.ready()
+            print("started in", clock.now - start)
+            let warm = clock.now
+            await local.warmUp(instructions: Brain.localInstructions)
+            print("read its instructions in", clock.now - warm)
+            let screens = [("turn on dark mode", "System Settings", ["AXRadioButton Auto", "AXRadioButton Light", "AXRadioButton Dark"]),
+                           ("search for running shoes", "Google Chrome", ["AXTextField Search", "AXButton Cart", "AXLink Sale"])]
+            for (wish, app, names) in screens {
+                let controls = names.map { name -> ScreenText.Control in let parts = name.split(separator: " ", maxSplits: 1); return .init(role: String(parts[0]), label: String(parts[1])) }
+                let note = Agent.firstNote(wish, "") + "\n" + ScreenText.describe(app: app, today: "Friday, January 1, 2027", controls: controls, texts: [])
+                let connection = AIConnection(provider: .nimble, base: line.base, model: ModelStore.name), asked = clock.now
+                let (data, status) = try await Web.send(try AIWire.request(connection, secret: line.key, instructions: Brain.localInstructions, turns: [.person(note, picture: nil)]))
+                print(wish, "->", try AIPlan.decode(try AIReader.answer(data, status: status, provider: .nimble).text).commands, clock.now - asked)
+            }
+            for (to, words) in [("Anna", "email Anna that I'm running ten minutes late"), ("Sam", "send Sam an email asking if he wants to have lunch on Friday")] {
+                let mail = MailRequest(to: to, request: words), connection = AIConnection(provider: .nimble, base: line.base, model: ModelStore.name), asked = clock.now
+                let (data, status) = try await Web.send(try AIWire.request(connection, secret: line.key, instructions: MailRequest.instructions, turns: [.person(mail.note, picture: nil)], shape: .mail))
+                let draft = MailRequest.draft(from: try AIReader.answer(data, status: status, provider: .nimble).text)
+                print(words, "->", draft.map { "[\($0.subject)] \($0.body)" } ?? "unreadable", clock.now - asked)
+            }
+            let post = "Hi Milo, I tried Nimble this weekend and wrote down six things I noticed during setup. The list is attached. The voice part worked well, but the download felt long. Would a call on Thursday at 3 work for you? Best, Jerry"
+            for words in ["respond to Jerry saying thank you", "respond to Jerry", "reply to Jerry and say Thursday works", "respond to Jerry and tell him I can't on Thursday", "respond to Jerry saying thanks for the list and I'll fix the download", "respond to Jerry saying thank you"] {
+                let reply = MailReply(target: .person("Jerry"), request: words), connection = AIConnection(provider: .nimble, base: line.base, model: ModelStore.name), asked = clock.now
+                let (data, status) = try await Web.send(try AIWire.request(connection, secret: line.key, instructions: MailReply.instructions, turns: [.person(reply.note(mail: post, sender: "Jerry Smith"), picture: nil)], shape: .mail))
+                let raw = MailRequest.draft(from: try AIReader.answer(data, status: status, provider: .nimble).text)?.body ?? "unreadable"
+                print("\n\(words) -> \(clock.now - asked)\nWRITTEN: \(raw)\nSHOWN: \(reply.safe(raw))")
+            }
+            let stranger = try await Web.send(try AIWire.request(.init(provider: .nimble, base: line.base, model: "x"), secret: "wrong", instructions: "", turns: [.person("hi", picture: nil)]))
+            print("another program without the key gets", stranger.status)
+        } catch { print("failed:", error) }
+        await local.stop()
+        exit(0)
+    }
+    dispatchMain()
+}
+
 // Asks the Claude app on this Mac about a made-up screen. Usage: --claude <model>
 if let flag = CommandLine.arguments.firstIndex(of: "--claude"), CommandLine.arguments.count > flag + 1 {
     let model = CommandLine.arguments[flag + 1], claude = ClaudeCode(), clock = ContinuousClock()
@@ -101,6 +187,9 @@ if let flag = CommandLine.arguments.firstIndex(of: "--quick") {
         case .local(let found), .headStart(let found, _), .localThenAsk(let found, _): commands = found
         default: print("NEEDS AI:", phrase); continue
         }
+        func page() -> String { NSWorkspace.shared.runningApplications.first(where: ScreenReader.isBrowser).flatMap(ScreenReader.pageAddress)?.absoluteString ?? "none" }
+        let old = page()
+        executor.begin(phrase) // As the app does for every new request.
         let before = await agent.describeScreen(), start = clock.now
         do { for command in commands { try await executor.run(try await executor.prepare(command, isFromAI: false)) } }
         catch { print(phrase, "| FAILED:", (error as? ActionError)?.message ?? "\(error)", clock.now - start, NSWorkspace.shared.frontmostApplication.flatMap(ScreenReader.pageAddress)?.path() ?? ""); continue }
@@ -108,8 +197,74 @@ if let flag = CommandLine.arguments.firstIndex(of: "--quick") {
         _ = try await agent.settledScreen(after: before, opensPage: true)
         print(phrase, "| done:", done, "| page ready:", clock.now - start, "| controls:", executor.numbered.count,
               NSWorkspace.shared.frontmostApplication.flatMap(ScreenReader.pageAddress)?.host() ?? "no page")
+        try await Task.sleep(for: .seconds(1))
+        if executor.isOnOwnTab { _ = InputSender.press(KeyCombo("w", [.command])) }
+        try await Task.sleep(for: .milliseconds(700))
+        print("   the tab from before is untouched:", page() == old)
     }
-    if executor.isOnOwnTab { _ = InputSender.press(KeyCombo("w", [.command])) }
+    exit(0)
+}
+
+// Opens pages and apps, then closes them by voice words, misheard ones too. Touches only what it opened. Usage: --try-close
+if CommandLine.arguments.contains("--try-close") {
+    _ = NSApplication.shared
+    let catalog = AppCatalog.scan(), parser = CommandParser(appNames: catalog.names), executor = Executor(catalog: catalog), clock = ContinuousClock()
+    func browser() -> NSRunningApplication? { NSWorkspace.shared.runningApplications.first(where: ScreenReader.isBrowser) }
+    func tabs() -> Int { browser().map { ScreenReader.tabs(of: $0).count } ?? 0 }
+    func page() -> String { browser().flatMap(ScreenReader.pageAddress)?.host() ?? "none" }
+    print("before: tabs", tabs())
+    for said in ["open up YouTube", "closet", "open Amazon", "open Wikipedia", "close it", "clothes it", "close it", "open YouTube", "close it", "undo that", "close tab"] {
+        let meant = parser.understand(said)
+        guard case .local(let commands) = parser.parse(meant) else { print("NEEDS AI:", said); continue }
+        let start = clock.now
+        executor.begin(meant)
+        do { for command in commands { try await executor.run(try await executor.prepare(command, isFromAI: false)) } } catch { print("  says:", (error as? ActionError)?.message ?? "\(error)") }
+        let took = clock.now - start
+        try await Task.sleep(for: .milliseconds(1500))
+        print(said, "->", commands, took, "| tabs", tabs(), "| showing", page())
+    }
+    exit(0)
+}
+
+// What Nimble understands by itself, one request per line. Runs nothing. Usage: --understand <file>
+if let flag = CommandLine.arguments.firstIndex(of: "--understand"), CommandLine.arguments.count > flag + 1 {
+    let parser = CommandParser(appNames: AppCatalog.scan().names)
+    for line in try String(contentsOfFile: CommandLine.arguments[flag + 1], encoding: .utf8).split(separator: "\n") {
+        switch parser.parse(parser.understand(String(line))) {
+        case .local(let commands): print("  ok  \(line)  ->  \(commands)")
+        case .localThenAsk(let commands, let question): print("  ok  \(line)  ->  \(commands) then asks: \(question)")
+        case .headStart(let commands, _): print("  +AI \(line)  ->  \(commands)")
+        case .reply(let reply): print("REPLY \(line)  ->  \(reply.target) \(reply.exact ?? "")")
+        case .write(let mail): print("MAIL  \(line)  ->  \(mail.to)")
+        case .needsAI: print("  AI  \(line)")
+        case .empty: print("EMPTY \(line)")
+        }
+    }
+    exit(0)
+}
+
+// Everyday requests for real, in the real browser. Puts everything back and closes only its own tabs. Usage: --try-day
+if CommandLine.arguments.contains("--look-mail") { MailLook.run(); exit(0) }
+if let flag = CommandLine.arguments.firstIndex(of: "--try-reply"), CommandLine.arguments.count > flag + 1 {
+    _ = NSApplication.shared
+    do { try await ReplyCheck.run(CommandLine.arguments[flag + 1]) } catch { print("failed:", (error as? ActionError)?.message ?? "\(error)") }
+    exit(0)
+}
+if CommandLine.arguments.contains("--try-mac") {
+    _ = NSApplication.shared
+    try await DayCheck.runMac()
+    exit(0)
+}
+if CommandLine.arguments.contains("--try-day") {
+    _ = NSApplication.shared
+    try await DayCheck.run()
+    exit(0)
+}
+
+// Changes its mind in the middle of real tasks. Needs NIMBLE_RUNNER, NIMBLE_MODEL and NIMBLE_VISION. Closes only what it opened. Usage: --try-switch
+if CommandLine.arguments.contains("--try-switch") {
+    _ = NSApplication.shared
+    try await SwitchCheck.run()
     exit(0)
 }
 
@@ -220,6 +375,20 @@ if CommandLine.arguments.contains("--tabs") {
     if work.isInFront { _ = InputSender.press(KeyCombo("w", [.command])) }
     try await Task.sleep(for: .milliseconds(600))
     if let app = NSWorkspace.shared.frontmostApplication { print("after closing it, tabs:", ScreenReader.tabs(of: app).count) }
+    exit(0)
+}
+
+// What Apple's speech system hears, with its second guesses. Usage: --guesses <recordings...>
+if let flag = CommandLine.arguments.firstIndex(of: "--guesses") {
+    let apps = AppCatalog.scan().names, spoken = ["close it", "close that", "open YouTube", "undo that", "go back"]
+    for path in CommandLine.arguments[(flag + 1)...] {
+        let url = URL(fileURLWithPath: path)
+        print("##", url.deletingPathExtension().lastPathComponent)
+        for (name, hints, guesses) in [("now", apps, false), ("guesses", apps, true), ("hints+guesses", apps + spoken, true)] {
+            let result = try await HearingComparison.transcribe(url, isFast: true, hints: hints, guesses: guesses)
+            print("  \(name):", result.text, result.took)
+        }
+    }
     exit(0)
 }
 
@@ -380,6 +549,24 @@ if let flag = CommandLine.arguments.firstIndex(of: "--screens"), CommandLine.arg
         host.cacheDisplay(in: host.bounds, to: picture)
         try picture.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
     }
+    for (name, state, share, speed, problem) in [("9b-downloading", LocalModel.State.downloading, 0.43, 11_500_000.0, ""), ("9c-paused", .paused, 0.43, 0, "The internet went away. Press Continue when it’s back. Nothing is lost."), ("9d-ready", .ready, 1, 0, "")] {
+        model.local.pretend(state, share: share, perSecond: speed, problem: problem)
+        model.go(to: .connect)
+        try await Task.sleep(for: .milliseconds(1100))
+        guard let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
+        host.cacheDisplay(in: host.bounds, to: picture)
+        try picture.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
+    }
+    model.local.pretend(.downloading, share: 0.43, perSecond: 11_500_000)
+    for (name, page, tab) in [("14-home-downloading", AppModel.Page.settings, AppModel.Tab.home), ("14b-voice-downloading", .settings, .voice), ("14c-setup-downloading", .ready, .home)] {
+        model.go(to: page)
+        if page == .settings { model.show(tab) }
+        try await Task.sleep(for: .milliseconds(1100))
+        guard let picture = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { continue }
+        host.cacheDisplay(in: host.bounds, to: picture)
+        try picture.representation(using: .png, properties: [:])?.write(to: folder.appending(path: "\(name).png"))
+    }
+    model.local.pretend(.missing, share: 0)
     model.go(to: .settings)
     let more: [(String, AppModel.Tab, Bool)] = [("12b-ideas", .ideas, false), ("12c-ai", .ai, false), ("12d-voice", .voice, false), ("12e-privacy", .privacy, false), ("12f-plan", .plan, false), ("12g-menu", .home, true)]
     for (name, tab, isOpen) in more {

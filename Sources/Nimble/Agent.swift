@@ -23,6 +23,11 @@ final class Agent {
     private var additions: [String] = []
     private static let maxSteps = 40
     private static let maxStuck = 4
+    /// ChatGPT, when connected, takes over after this many steps that did nothing, or this many in all.
+    private static let stuckBeforeHelp = 2
+    private static let stepsBeforeHelp = 12
+    /// It gave up, so the person may want to connect ChatGPT.
+    private(set) var gaveUp = false
     /// The page gets at least the first, and at most the second, to react before it is read.
     private static let quickestSettle: Duration = .milliseconds(80)
     private static let longestSettle: Duration = .milliseconds(450)
@@ -43,9 +48,13 @@ final class Agent {
     /// Returns the last thing the AI said, so later requests can refer to it.
     func run(_ request: String, background: String = "", opening: Opening = .none, ahead: Ahead? = nil,
              open: ([Command]) async throws -> Void = { _ in }) async throws -> String {
-        executor.begin(request)
+        var isStuck = false
+        if case .stuck = opening { isStuck = true }
+        executor.begin(request, isNewTask: !isStuck)
+        (wanted, gaveUp) = (request, false)
+        await brain.startRequest()
         var note = Self.firstNote(request, background), goal = request, ahead = ahead
-        var lastScreen = "", stuck = 0, wantsPicture = false, hasActed = false, opensPage = false
+        var lastScreen = "", stuck = 0, wantsPicture = false, hasActed = false, hasFilled = false, opensPage = false
         switch opening {
         case .none: break
         case .stuck(let problem): note += "\nNimble tried this by itself first and got stuck: \(problem) Go on from the screen as it is now."
@@ -55,23 +64,38 @@ final class Agent {
             note += "\nNimble has already opened the page now on screen for this. Go on from there."
             (hasActed, opensPage) = (true, true)
         }
-        for _ in 0..<Self.maxSteps {
+        /// What ChatGPT is told when it takes over. Nil when it can't.
+        func help() async -> String? {
+            guard await brain.callHelp() else { return nil }
+            report("Asking ChatGPT", "", false)
+            return "\(Self.firstNote(goal, background))\nAnother assistant started on this and got stuck. Go on from the screen as it is now."
+        }
+        for step in 0..<Self.maxSteps {
             let early = ahead
             ahead = nil
             let screen = if let early { early.screen } else { hasActed ? try await settledScreen(after: lastScreen, opensPage: opensPage) : await describeScreen() }
             stuck = screen == lastScreen ? stuck + 1 : 0
-            if stuck > 0 { note += "\nThe screen text has not changed since your last step." }
+            if stuck > 0 { note += "\nThe screen text has not changed since your last step. Don't do the same again. Take the next step, or try another way." }
+            if stuck >= Self.stuckBeforeHelp || step == Self.stepsBeforeHelp, let handover = await help() { (note, stuck) = (handover, 0) }
             if stuck >= Self.maxStuck { break }
+            if hasFilled, let hint = ForgottenName.hint(in: controls) { note += "\n\(hint)" }
             lastScreen = screen
             if !additions.isEmpty {
                 let extra = additions.joined(separator: ". ")
                 additions = []
                 goal += ". Also: \(extra)"
                 executor.add(extra)
-                note += "\nThe person just added: \(extra)"
+                note += "\nThe person just added: \(extra). If that is a different request, drop the old one and do only the new one."
             }
             let picture = wantsPicture ? try await takePicture() : nil
-            let plan = if let early { early.plan } else { try await ask(note, screen, picture) }
+            let plan: AIPlan
+            if let early { plan = early.plan } else {
+                do { plan = try await ask(note, screen, picture) } catch let problem as AIProblem {
+                    try Task.checkCancellation()
+                    guard let handover = await help() else { throw problem }
+                    plan = try await ask(handover, screen, picture)
+                }
+            }
             report(plan.say, plan.why, plan.needsPerson && plan.commands.isEmpty)
             if plan.commands.isEmpty && !plan.wantsPicture {
                 if additions.isEmpty { return plan.say }
@@ -90,7 +114,9 @@ final class Agent {
             note = "Still working on: \(goal)\n" + (problem.map { "\($0) Adjust and carry on." }
                 ?? "Your actions ran. Check the result. If the request is complete, reply done=true with no actions.")
             hasActed = !plan.commands.isEmpty
+            hasFilled = plan.commands.contains { if case .fill = $0 { true } else { false } }
         }
+        gaveUp = true
         return try await explain(goal)
     }
 
@@ -98,6 +124,8 @@ final class Agent {
 
     /// Asks before the request is confirmed. Nothing runs and nothing is remembered until it is used.
     func thinkAhead(_ request: String, background: String) async throws -> Ahead {
+        wanted = request
+        await brain.startRequest()
         let app = NSWorkspace.shared.frontmostApplication?.processIdentifier, screen = await describeScreen()
         return Ahead(app: app, screen: screen, plan: try await brain.planAhead(note: Self.firstNote(request, background), screen: screen))
     }
@@ -169,10 +197,14 @@ final class Agent {
         }
     }
 
+    /// What was on screen at the last look.
+    private var controls: [ScreenText.Control] = []
+    private var wanted = ""
+
     func describeScreen() async -> String {
-        let controls = await executor.readScreen().map { ScreenText.Control(role: $0.role, label: $0.label, near: $0.near, value: $0.value) }
+        controls = await executor.readScreen().map { ScreenText.Control(role: $0.role, label: $0.label, near: $0.near, value: $0.value) }
         let today = Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide).year().locale(Locale(identifier: "en_US")))
         return ScreenText.describe(app: NSWorkspace.shared.frontmostApplication?.localizedName ?? "none", today: today,
-                                   controls: controls, texts: executor.texts)
+                                   controls: controls, texts: executor.texts, request: wanted, limit: brain.limit)
     }
 }

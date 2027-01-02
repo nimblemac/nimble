@@ -96,6 +96,7 @@ enum VoiceDiagnostics {
             let start = clock.now
             let router = PhraseRouter(listener: listener)
             router.isInstant = parser.canRunImmediately
+            router.understand = { heard, guesses in log.append("  heard “\(heard)”, other guesses: \(guesses.count)"); return parser.understand(heard, guesses: guesses) }
             router.patience = { parser.parse($0).patience }
             router.onPhrase = { log.append("RUN at \(clock.now - start): “\($0)” -> \(parser.parse($0))") }
             listener.onProblem = { log.append("PROBLEM \($0)") }

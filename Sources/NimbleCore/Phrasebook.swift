@@ -14,6 +14,8 @@ enum Phrasebook {
         "go back": .press(.init("[", [.command])), "go forward": .press(.init("]", [.command])),
         "undo that": .undoLast, "undo this": .undoLast, "undo it": .undoLast, "undo what you did": .undoLast, "undo the last thing": .undoLast,
         "take that back": .undoLast, "take it back": .undoLast, "put it back": .undoLast, "put that back": .undoLast,
+        "close it": .closeLast, "close that": .closeLast, "close this": .closeLast, "close it again": .closeLast, "close it up": .closeLast, "close it down": .closeLast, "close it out": .closeLast,
+        "close that again": .closeLast, "close the page": .closeLast, "close that page": .closeLast, "close what you opened": .closeLast, "close what you just opened": .closeLast, "shut it": .closeLast, "exit it": .closeLast, "exit that": .closeLast,
         "undo": .press(.init("z", [.command])), "redo": .press(.init("z", [.command, .shift])),
         "copy": .press(.init("c", [.command])), "paste": .press(.init("v", [.command])),
         "select all": .press(.init("a", [.command])), "save": .press(.init("s", [.command])),
@@ -47,7 +49,8 @@ enum Phrasebook {
 
     /// People often go on after these, such as "save it as a PDF", so they wait for the end of the sentence.
     static let oftenContinued: Set<String> = ["save", "copy", "paste", "refresh", "reload", "zoom in", "zoom out", "minimize", "maximize",
-                                               "play", "pause", "resume", "skip", "screenshot", "play music", "take a screenshot"]
+                                               "play", "pause", "resume", "skip", "screenshot", "play music", "take a screenshot",
+                                               "new tab", "new tabs", "open a new tab", "close it", "close that", "close this", "shut it", "exit it", "exit that"]
 
     static let keys: [String: String] = [
         "enter": "return", "return": "return", "tab": "tab", "space": "space",
@@ -62,5 +65,5 @@ enum Phrasebook {
         ["one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"], 1...10))
     /// Words speech recognition often confuses at the start of a command.
     static let mishearings = ["clig ": "click ", "clic ": "click ", "klick ": "click "]
-    static let fillers = ["hey ", "ok ", "okay ", "nimble ", "please ", "can you ", "could you ", "now "]
+    static let fillers = ["hey", "hi", "ok", "okay", "nimble", "please", "can you", "could you", "now", "actually", "alright", "all right", "no wait", "no", "wait", "oh", "hold on", "sorry", "well", "um", "uh", "hmm", "yeah", "so", "instead", "i said", "i meant", "i mean", "try to", "try and", "yo", "maybe", "hey there", "alright then"]
 }

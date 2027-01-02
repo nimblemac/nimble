@@ -7,53 +7,51 @@ struct Site: Sendable {
     /// The search page, with {} where the words go.
     let search: String?
 
-    static let all: [Site] = [
-        .init("youtube", home: "https://www.youtube.com", search: "/results?search_query={}"),
-        .init("google", home: "https://www.google.com", search: "/search?q={}"),
-        .init("gmail", "google mail", home: "https://mail.google.com", search: "/mail/u/0/#search/{}"),
-        .init("google drive", home: "https://drive.google.com", search: "/drive/search?q={}"),
-        .init("google docs", home: "https://docs.google.com"),
-        .init("google sheets", home: "https://sheets.google.com"),
-        .init("google calendar", home: "https://calendar.google.com"),
-        .init("google maps", home: "https://www.google.com/maps", search: "/search/{}"),
-        .init("google flights", home: "https://www.google.com/travel/flights", search: "?q={}"),
-        .init("amazon", home: "https://www.amazon.com", search: "/s?k={}"),
-        .init("ebay", home: "https://www.ebay.com", search: "/sch/i.html?_nkw={}"),
-        .init("etsy", home: "https://www.etsy.com", search: "/search?q={}"),
-        .init("booking", "booking.com", home: "https://www.booking.com", search: "/searchresults.html?ss={}"),
-        .init("airbnb", "air bnb", home: "https://www.airbnb.com", search: "/s/{}/homes"),
-        .init("netflix", home: "https://www.netflix.com", search: "/search?q={}"),
-        .init("spotify", home: "https://open.spotify.com", search: "/search/{}"),
-        .init("wikipedia", home: "https://en.wikipedia.org", search: "/w/index.php?search={}"),
-        .init("reddit", home: "https://www.reddit.com", search: "/search/?q={}"),
-        .init("github", "git hub", home: "https://github.com", search: "/search?q={}"),
-        .init("linkedin", "linked in", home: "https://www.linkedin.com", search: "/search/results/all/?keywords={}"),
-        .init("pinterest", home: "https://www.pinterest.com", search: "/search/pins/?q={}"),
-        .init("tiktok", "tik tok", home: "https://www.tiktok.com", search: "/search?q={}"),
-        .init("twitter", home: "https://x.com", search: "/search?q={}"),
-        .init("imdb", home: "https://www.imdb.com", search: "/find/?q={}"),
-        .init("instagram", home: "https://www.instagram.com"),
-        .init("facebook", home: "https://www.facebook.com"),
-        .init("whatsapp", home: "https://web.whatsapp.com"),
-        .init("chatgpt", "chat gpt", home: "https://chatgpt.com"),
-        .init("claude", home: "https://claude.ai"),
-        .init("canva", home: "https://www.canva.com"),
-        .init("figma", home: "https://www.figma.com"),
-        .init("notion", home: "https://www.notion.so"),
-        .init("slack", home: "https://app.slack.com"),
-        .init("twitch", home: "https://www.twitch.tv", search: "/search?term={}"),
-    ]
+    /// Places inside the site. A full address when it lives somewhere else.
+    let pages: [String: String]
 
-    private init(_ names: String..., home: String, search: String? = nil) {
+    init(_ names: String..., home: String, search: String? = nil, pages: [String: String] = [:]) {
+        self.init(names: names, home: home, search: search, pages: pages)
+    }
+
+    init(names: [String], home: String, search: String?, pages: [String: String] = [:]) {
         self.names = names
         self.home = home
         self.search = search
+        self.pages = pages
     }
 
+    private static let byName: [String: Site] = Dictionary((all + more).flatMap { site in site.names.flatMap { [($0, site), (joined($0), site)] } }, uniquingKeysWith: { first, _ in first })
+    private static func joined(_ name: String) -> String { name.replacing(" ", with: "") }
+
     static func named(_ spoken: String) -> Site? {
-        var name = spoken.hasPrefix("the ") ? String(spoken.dropFirst(4)) : spoken
-        for ending in [" website", " site", ".com", " dot com"] where name.hasSuffix(ending) { name = String(name.dropLast(ending.count)) }
-        return all.first { $0.names.contains(name) || $0.names.contains(spoken) }
+        var name = spoken
+        for beginning in ["the ", "my "] where name.hasPrefix(beginning) { name = String(name.dropFirst(beginning.count)) }
+        for ending in [" website", " web site", " site", " page", " homepage", " home page", ".com", " dot com", " app"] where name.hasSuffix(ending) { name = String(name.dropLast(ending.count)) }
+        // Speech often splits or joins a name: "you tube", "face book".
+        return byName[spoken] ?? byName[name] ?? (name.count > 3 ? byName[joined(name)] : nil)
+    }
+
+    /// The names that are also everyday words, so saying one alone could mean anything.
+    private static let plainWords: Set<String> = [
+        "word", "excel", "powerpoint",
+        "x", "max", "target", "slack", "notion", "threads", "medium", "apple", "zoom", "teams", "drive", "docs", "sheets", "slides", "translate", "office",
+        "indeed", "steam", "google", "claude", "booking", "messenger", "marketplace", "wix", "ups", "you", "you two", "you too", "uber", "stripe", "copilot",
+        "ig", "yt", "fb", "fiver", "insta", "monday", "wise", "discover card", "subway", "signal", "vice", "wired", "puma", "poe", "runway", "buffer", "hinge",
+        "kick", "brilliant", "genius", "loom", "sony", "dell", "hp", "chime", "chase", "calm", "guardian", "economist", "polygon", "angi", "ally bank", "gusto",
+        "plex", "box", "nimble", "swish", "meet up", "meetup", "next door", "headspace", "suno", "tidal", "axios", "bumble", "tinder", "roku", "ulta", "nba",
+        "nfl", "mlb", "nhl", "ufc", "fifa", "irs", "nasa", "samsung", "microsoft", "tesla", "nike", "minecraft", "fortnite", "thesaurus", "speed test",
+        "mistral", "evernote", "fidelity", "vanguard", "turo", "zara", "emirates", "enterprise rent a car",
+    ]
+    static func namedAlone(_ spoken: String) -> Site? { plainWords.contains(spoken) ? nil : named(spoken) }
+
+    /// The address of a place inside the site, such as "history".
+    func page(_ spoken: String) -> String? {
+        var name = spoken
+        for beginning in ["the ", "my "] where name.hasPrefix(beginning) { name = String(name.dropFirst(beginning.count)) }
+        for ending in [" page", " tab", " section", " folder"] where name.hasSuffix(ending) { name = String(name.dropLast(ending.count)) }
+        guard let place = pages[name] ?? pages[name + "s"] else { return nil }
+        return place.hasPrefix("https://") ? place : home + place
     }
 
     func address(for words: String) -> String? {

@@ -3,21 +3,28 @@ import Foundation
 /// Turns a conversation into the request each service expects, and reads its answer back.
 public enum AIWire {
     typealias JSON = [String: Any]
+    /// What the answer has to look like.
+    public enum Shape: Sendable { case plan, mail }
     private static let maxTokens = 8000
     private static let patience: TimeInterval = 30
+    /// Nothing else is waiting on this Mac's own AI, and a full screen takes an older Mac a while.
+    private static let localPatience: TimeInterval = 120
+    private static let localTokens = 900
 
     public static func request(_ connection: AIConnection, secret: String, instructions: String, turns: [AITurn],
-                               isFast: Bool = true) throws -> URLRequest {
+                               isFast: Bool = true, shape: Shape = .plan) throws -> URLRequest {
         let path: String, body: JSON
         switch connection.provider {
         case .claude: (path, body) = ("messages", claude(connection, instructions, turns, isFast))
         case .chatGPT, .openAI: (path, body) = ("responses", responses(connection, instructions, turns, isFast))
         case .claudeCode: throw AIProblem.notConnected // Never goes over the web from here.
-        case .gemini, .custom: (path, body) = ("chat/completions", chat(connection, instructions, turns, isFast))
+        case .gemini, .custom, .nimble: (path, body) = ("chat/completions", chat(connection, instructions, turns, isFast, shape))
         }
         var request = authorized(connection.base.appending(path: path), connection.provider, secret)
         request.httpMethod = "POST"
-        request.httpBody = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
+        if connection.provider == .nimble { request.timeoutInterval = localPatience }
+        let text = try JSONSerialization.data(withJSONObject: body, options: [.sortedKeys, .withoutEscapingSlashes])
+        request.httpBody = connection.provider == .nimble ? inOrder(text, shape) : text
         return request
     }
 
@@ -36,6 +43,12 @@ public enum AIWire {
             request.setValue("Bearer \(secret)", forHTTPHeaderField: "Authorization")
         }
         return request
+    }
+
+    /// JSONSerialization can't keep an order, so the format goes in afterwards. The spot is random, so nothing on a screen can pretend to be it.
+    private static let formatSpot = "format-\(UUID().uuidString)"
+    private static func inOrder(_ body: Data, _ shape: Shape) -> Data {
+        Data(String(decoding: body, as: UTF8.self).replacing("\"\(formatSpot)\"", with: shape == .mail ? PlanFormat.mail : PlanFormat.plan).utf8)
     }
 
     // MARK: Claude
@@ -75,7 +88,7 @@ public enum AIWire {
 
     // MARK: Everyone else
 
-    private static func chat(_ connection: AIConnection, _ instructions: String, _ turns: [AITurn], _ isFast: Bool) -> JSON {
+    private static func chat(_ connection: AIConnection, _ instructions: String, _ turns: [AITurn], _ isFast: Bool, _ shape: Shape) -> JSON {
         let messages: [JSON] = [["role": "system", "content": instructions]] + turns.map { turn in
             switch turn {
             case .person(let text, nil): ["role": "user", "content": text]
@@ -85,6 +98,12 @@ public enum AIWire {
             }
         }
         var body: JSON = ["model": connection.model, "messages": messages]
+        if connection.provider == .nimble {
+            body["temperature"] = 0.2
+            body["max_tokens"] = localTokens
+            body["chat_template_kwargs"] = ["enable_thinking": false] // Thinking took four times as long and wasn't more often right.
+            body["response_format"] = ["type": "json_schema", "json_schema": ["name": "plan", "strict": true, "schema": formatSpot] as JSON]
+        }
         if isFast && connection.provider == .gemini { body["reasoning_effort"] = "low" }
         return body
     }

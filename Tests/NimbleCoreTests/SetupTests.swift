@@ -4,11 +4,11 @@ import Testing
 @Test func nimbleWorksOnceBeforeTheQuestionsAndTheAccount() {
     var facts = SetupStep.Facts(), seen: [SetupStep] = []
     let actions: [(inout SetupStep.Facts) -> Void] = [
-        { $0.hasStarted = true }, { $0.canHear = true }, { $0.hasTried = true }, { $0.hasGoal = true }, { $0.hasSource = true }, { $0.hasWork = true }, { $0.hasTextSize = true }, { $0.hasAccount = true }, { $0.canClick = true }, { $0.hasStartUp = true },
-        { $0.hasUsedFree = true }, { $0.hasPlan = true }, { $0.hasAI = true }, { $0.canSee = true }, { $0.hasFinished = true },
+        { $0.hasStarted = true }, { $0.canHear = true }, { $0.hasTried = true }, { $0.hasGoal = true }, { $0.hasSource = true }, { $0.hasWork = true }, { $0.hasTextSize = true }, { $0.hasAccount = true }, { $0.canClick = true }, { $0.hasStartUp = true }, { $0.hasAI = true },
+        { $0.hasUsedFree = true }, { $0.hasPlan = true }, { $0.canSee = true }, { $0.hasFinished = true },
     ]
     for action in actions { seen.append(.next(facts)); action(&facts) }
-    #expect(seen == [.welcome, .microphone, .practice, .goal, .source, .work, .textSize, .signUp, .control, .startUp, .done, .plan, .connect, .pictures, .ready])
+    #expect(seen == [.welcome, .microphone, .practice, .goal, .source, .work, .textSize, .signUp, .control, .startUp, .connect, .done, .plan, .pictures, .ready])
     #expect(SetupStep.next(facts) == .done)
 }
 
@@ -38,10 +38,18 @@ import Testing
     #expect(SetupStep.next(facts) == .signUp)
 }
 
+@Test func sayingNotNowToTheAIAsksAgainOnlyOnceThereIsAPlan() {
+    var facts = SetupStep.Facts()
+    facts.hasAccount = true; facts.hasTried = true; facts.canHear = true; facts.canClick = true; facts.hasStartUp = true; facts.hasAnsweredAI = true
+    #expect(SetupStep.next(facts) == .done)
+    facts.hasPlan = true
+    #expect(SetupStep.next(facts) == .connect)
+}
+
 @Test func progressOnlyMovesForward() {
-    for part in [[SetupStep.microphone, .practice, .goal, .source, .work, .textSize, .signUp, .control, .startUp], [.connect, .pictures, .ready]] {
+    for part in [[SetupStep.microphone, .practice, .goal, .source, .work, .textSize, .signUp, .control, .startUp, .connect], [.pictures, .ready]] {
         let values = part.compactMap(\.progress)
-        #expect(values == values.sorted() && values.count == part.count && values.last == 1 && values[0] >= 0.2)
+        #expect(values == values.sorted() && values.count == part.count && values.last == 1 && values[0] >= 0.18)
     }
     #expect([SetupStep.welcome, .plan, .done].allSatisfy { $0.progress == nil })
 }

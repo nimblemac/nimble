@@ -14,11 +14,36 @@ public enum ScreenText {
     /// Worth listing even without a name, because the AI may need to fill them.
     private static let fields: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXPopUpButton"]
 
-    public static func describe(app: String, today: String, controls: [Control], texts: [String]) -> String {
-        let lines = controls.enumerated().compactMap { index, item in line(index + 1, item) }.prefix(maxControls)
+    /// How much of the screen to send. Reading is what takes the AI on this Mac the longest.
+    public struct Limit: Sendable {
+        let controls: Int, letters: Int
+        public static let local = Limit(controls: 45, letters: 1500)
+    }
+
+    public static func describe(app: String, today: String, controls: [Control], texts: [String], request: String = "", limit: Limit? = nil) -> String {
+        let wanted = words(request), named = controls.enumerated().compactMap { index, item in line(index + 1, item).map { (text: $0, item: item) } }
+        let lines = limit.map { closest(named, wanted, $0.controls) } ?? named.prefix(maxControls).map(\.text)
         var seen = Set(controls.map { short($0.label, maxTextLength) })
-        let words = texts.map { short($0, maxTextLength) }.filter { !$0.isEmpty && seen.insert($0).inserted }
-        return "Today: \(today)\nFront app: \(app)\nControls:\n\(lines.joined(separator: "\n"))\nText:\n\(words.joined(separator: "\n"))"
+        let rest = texts.map { short($0, maxTextLength) }.filter { !$0.isEmpty && seen.insert($0).inserted }
+        return "Today: \(today)\nFront app: \(app)\nControls:\n\(lines.joined(separator: "\n"))\nText:\n\(fitting(rest, limit?.letters).joined(separator: "\n"))"
+    }
+
+    private static func words(_ text: String) -> Set<String> { Set(text.lowercased().split { !$0.isLetter && !$0.isNumber }.filter { $0.count > 2 }.map(String.init)) }
+
+    /// Boxes to fill and anything the request mentions always stay. The rest goes in from the top until it is full.
+    private static func closest(_ all: [(text: String, item: Control)], _ wanted: Set<String>, _ limit: Int) -> [String] {
+        guard all.count > limit else { return all.map(\.text) }
+        func matters(_ item: Control) -> Bool { fields.contains(item.role) || !words(item.label + " " + item.near).isDisjoint(with: wanted) }
+        let first = all.indices.filter { matters(all[$0].item) }.prefix(limit), chosen = Set(first)
+        let kept = chosen.union(all.indices.filter { !chosen.contains($0) }.prefix(limit - first.count))
+        return kept.sorted().map { all[$0].text } + ["(\(all.count - kept.count) more controls are not listed. Scroll to see others.)"]
+    }
+
+    private static func fitting(_ words: [String], _ limit: Int?) -> [String] {
+        guard let limit else { return words }
+        var left = limit
+        let kept = words.prefix { left -= $0.count + 1; return left >= 0 }
+        return kept.count == words.count ? words : kept + ["(There is more text. Scroll to read it.)"]
     }
 
     private static func line(_ number: Int, _ item: Control) -> String? {

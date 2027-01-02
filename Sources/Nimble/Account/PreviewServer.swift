@@ -57,6 +57,8 @@ final class PreviewServer: URLProtocol, @unchecked Sendable {
             store.set(hash(fields["password"]), forKey: "preview.lock")
             return (200, ["id": "preview"])
         case "/rest/v1/rpc/my_plan":
+            // For trying the AI as often as you like: defaults write <bundle id> preview.unlimited -bool true
+            if store.bool(forKey: "preview.unlimited") { return (200, [["status": "free", "cancel_at_period_end": false, "billing_interval": "month"]]) }
             guard let start = store.object(forKey: "preview.start") as? Date else { return (200, [Any]()) }
             let end = start.addingTimeInterval(7 * day).ISO8601Format()
             return (200, [["status": "trialing", "trial_end": end, "current_period_end": end, "cancel_at_period_end": false, "billing_interval": ["yearly": "year", "team": "team"][store.string(forKey: "preview.plan") ?? ""] ?? "month"]])

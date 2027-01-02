@@ -39,7 +39,7 @@ func parsesLocally(phrase: String, expected: Command) {
         == .local([.openApp("Safari"), .searchWeb("cats and dogs")]))
 }
 
-@Test(arguments: ["reply to Sam saying I'm late", "open the budget file from last week", "open safari and find me a nice hotel"])
+@Test(arguments: ["open the budget file from last week", "open safari and find me a nice hotel"])
 func sendsHarderRequestsToAI(phrase: String) {
     #expect(parser.parse(phrase) == .needsAI(phrase))
 }
@@ -48,7 +48,7 @@ func sendsHarderRequestsToAI(phrase: String) {
 
 @Test func onlyUnambiguousPhrasesRunBeforeAPause() {
     #expect(parser.canRunImmediately("stop"))
-    #expect(parser.canRunImmediately("new tab"))
+    #expect(!parser.canRunImmediately("new tab")) // "New tab and go to YouTube" is one request.
     #expect(!parser.canRunImmediately("click sign"))
     #expect(!parser.canRunImmediately("search for cheap"))
     #expect(!parser.canRunImmediately("open safari"))

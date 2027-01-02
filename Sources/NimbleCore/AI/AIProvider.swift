@@ -1,10 +1,12 @@
 import Foundation
 
-/// Where the thinking happens. Every option belongs to the customer, never to Nimble.
+/// Where the thinking happens: on this Mac, or with a service that belongs to the customer.
 public enum AIProvider: String, Codable, CaseIterable, Sendable {
     case chatGPT, claude, openAI, gemini, custom
     /// The Claude app signed in on this Mac. Developer mode only.
     case claudeCode
+    /// The AI Nimble downloads once. It runs on this Mac, with nothing to connect.
+    case nimble
 
     public var name: String {
         switch self {
@@ -14,10 +16,11 @@ public enum AIProvider: String, Codable, CaseIterable, Sendable {
         case .openAI: "OpenAI"
         case .gemini: "Gemini"
         case .custom: "Another AI"
+        case .nimble: "Nimble’s AI"
         }
     }
 
-    public var usesKey: Bool { self != .chatGPT && self != .claudeCode }
+    public var usesKey: Bool { self != .chatGPT && self != .claudeCode && self != .nimble }
 
     /// Claude is offered only in developer mode. A key someone connected earlier keeps working.
     public static func keyChoices(isDeveloper: Bool) -> [AIProvider] {
@@ -29,7 +32,7 @@ public enum AIProvider: String, Codable, CaseIterable, Sendable {
         case .claude: URL(string: "https://platform.claude.com/settings/keys")
         case .openAI: URL(string: "https://platform.openai.com/api-keys")
         case .gemini: URL(string: "https://aistudio.google.com/apikey")
-        case .chatGPT, .custom, .claudeCode: nil
+        case .chatGPT, .custom, .claudeCode, .nimble: nil
         }
     }
 
@@ -38,6 +41,7 @@ public enum AIProvider: String, Codable, CaseIterable, Sendable {
         case .chatGPT, .openAI: URL(string: "https://api.openai.com/v1")
         case .claude, .claudeCode: URL(string: "https://api.anthropic.com/v1")
         case .gemini: URL(string: "https://generativelanguage.googleapis.com/v1beta/openai")
+        case .nimble: URL(string: "http://127.0.0.1/v1") // The real port is new each time it starts.
         case .custom: nil
         }
     }
@@ -49,7 +53,7 @@ public enum AIProvider: String, Codable, CaseIterable, Sendable {
         case .claude: ["claude-sonnet-5-6", "claude-sonnet-5-5", "claude-sonnet-5"]
         case .gemini: ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.6-flash"]
         case .claudeCode: ["sonnet"]
-        case .custom: []
+        case .custom, .nimble: []
         }
     }
 

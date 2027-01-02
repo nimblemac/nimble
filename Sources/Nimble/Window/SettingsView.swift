@@ -31,7 +31,7 @@ struct SettingsView: View {
         switch model.tab {
         case .home: EmptyView()
         case .ideas:
-            Detail("Everything here runs on your Mac at once. Only the last card uses your AI.")
+            Detail("Everything here runs on your Mac at once. Only the last card uses AI.")
             IdeaList()
         case .ai: if model.freeLeft == nil { AIPage(model: model) } else { AILater(model: model) }
         case .voice: VoicePage(controller: controller)
@@ -46,18 +46,36 @@ struct SettingsView: View {
 private struct AILater: View {
     let model: AppModel
     var body: some View {
-        Detail("\(Ideas.whenAI) You connect it when your free week starts.")
+        Detail("\(Ideas.whenAI) It starts working with your free week.")
         AIBenefits()
-        Button("Start my free week") { model.go(to: .plan) }.buttonStyle(.main)
+        LocalAICard(model: model)
+        Button("Start my free week") { model.go(to: .plan) }.buttonStyle(.quiet)
     }
 }
 
 private struct AIPage: View {
     @Bindable var model: AppModel
+    @State private var isPickingOther = false
     private static let usagePage = URL(string: "https://chatgpt.com/settings/usage")!
 
     var body: some View {
-        if let connection = model.connection {
+        if model.connection?.provider == .nimble {
+            Card {
+                Row("Nimble’s AI", "Runs on this Mac. What it reads stays here.") { Label("On", systemImage: "checkmark").font(Brand.strong) }
+                Row("Space on this Mac", ModelFit.size(model.local.total)) { Button("Remove", action: model.removeLocal).buttonStyle(.quiet).disabled(model.isBusy) }
+                if AppSetup.current.hasChatGPT {
+                    Row("ChatGPT for the hard ones", "When Nimble’s AI gets stuck, ChatGPT takes over. What’s on your screen then goes to ChatGPT.") {
+                        if model.hasHelper { Button("Disconnect", action: model.dropHelper).buttonStyle(.quiet).disabled(model.isBusy) } else {
+                            HStack(spacing: 18) {
+                                if model.isBusy { Link("Cancel", action: model.cancel) }
+                                Button("Connect", action: model.connectChatGPT).buttonStyle(.quiet).disabled(model.isBusy)
+                            }
+                        }
+                    }
+                }
+            }
+            if !model.hasHelper { another }
+        } else if let connection = model.connection {
             Card {
                 Row(connection.provider == .chatGPT ? "Using ChatGPT plan" : connection.provider.name,
                     connection.provider == .chatGPT ? model.chatGPTEmail : connection.provider == .claudeCode ? "Signed in on this Mac" : "Using your own API key") {
@@ -74,6 +92,7 @@ private struct AIPage: View {
                         }
                     }
                 }
+                if model.local.state == .ready { Row("Nimble’s AI", "Runs on this Mac, with no limits to keep an eye on.") { Button("Switch", action: model.useLocal).buttonStyle(.quiet) } }
                 if connection.provider != .claudeCode, model.isDeveloper {
                     Row("Your Claude", "Only you see this.") {
                         Button("Switch to Claude", action: model.connectClaude).buttonStyle(.quiet).disabled(model.isBusy)
@@ -90,11 +109,19 @@ private struct AIPage: View {
             .alert("You're using your ChatGPT plan", isPresented: planNote) { Button("Got it") {} } message: {
                 Text("Requests in Nimble count toward your ChatGPT plan. You can manage this in ChatGPT's settings.")
             }
+            if model.local.state != .ready, model.local.misfit != .memory { Heading("Nimble’s AI"); LocalAICard(model: model) }
         } else {
             Detail("\(Ideas.whenAI) Everything else works without it.")
             AIBenefits()
-            AIChooser(model: model).frame(maxWidth: 430, alignment: .leading)
+            if model.local.misfit == .memory { Detail(ModelFit.Problem.memory.text); AIChooser(model: model).frame(maxWidth: 430, alignment: .leading) } else {
+                LocalAICard(model: model)
+                another
+            }
         }
+    }
+
+    @ViewBuilder private var another: some View {
+        if isPickingOther { AIChooser(model: model).frame(maxWidth: 430, alignment: .leading) } else { Link("Use another AI") { isPickingOther = true } }
     }
 
     private var planNote: Binding<Bool> {
@@ -190,7 +217,7 @@ private struct PrivacyPage: View {
             Row("Pictures of the front window", "For games and images. Only sent when buttons and text aren't enough.") {
                 Toggle("Pictures of the front window", isOn: $choices.allowsPictures).labelsHidden().toggleStyle(.switch)
             }
-            Row("What leaves this Mac", "For harder requests, your AI gets your words, plus the buttons and text on screen. Your voice never leaves. Nimble's server gets neither.")
+            Row("What leaves this Mac", model.connection?.provider == .nimble ? "Nimble’s AI runs on this Mac, so your words and your screen stay here. Your voice never leaves either." : "For harder requests, your AI gets your words, plus the buttons and text on screen. Your voice never leaves. Nimble's server gets neither.")
             Row("Cards and passwords", "Nimble won't type into fields it recognizes as private.") { Text("Never").foregroundStyle(Brand.soft) }
             PermissionRows(allowed: $allowed)
         }

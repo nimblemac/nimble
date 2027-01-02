@@ -35,6 +35,10 @@ final class AppModel {
     var problem = ""
     var note = ""
 
+    /// Nimble's own AI on this Mac.
+    let local = LocalModel()
+    /// The website's button was pressed before setup got that far.
+    @ObservationIgnored private var wantsAI = false
     @ObservationIgnored let hub: AIHub
     @ObservationIgnored let account: AccountService
     @ObservationIgnored var onFinish: () -> Void = {}
@@ -57,6 +61,12 @@ final class AppModel {
         if knowsNimble { Preferences.shared.hasTried = true }
         if !email.isEmpty, connection != nil { Preferences.shared.hasFinishedSetup = true } // Set up before this introduction existed.
         page = nextPage()
+        local.onReady = { [weak self] in // Goes before ChatGPT, which then helps when it gets stuck. Never replaces a key they added themselves.
+            guard let self else { return }
+            if hub.connection == nil || hub.connection?.provider == .chatGPT { useLocal() }
+        }
+        local.resumeIfWanted()
+        if local.state == .ready, connection == nil, !email.isEmpty { useLocal() }
     }
 
     // MARK: Where to go
@@ -109,7 +119,8 @@ final class AppModel {
         facts.hasFinished = Preferences.shared.hasFinishedSetup
         facts.hasAccount = !email.isEmpty
         facts.hasPlan = access.isAllowed
-        facts.hasAI = connection != nil
+        facts.hasAI = connection != nil || local.isOnItsWay
+        facts.hasAnsweredAI = Preferences.shared.hasAnsweredAI
         facts.canHear = Permission.microphone.isAllowed
         facts.canClick = Permission.control.isAllowed
         facts.canSee = Permission.pictures.isAllowed
@@ -179,6 +190,7 @@ final class AppModel {
         read()
         let isSettingUp = page != .settings
         go(to: nextPage())
+        if wantsAI, page == .connect { downloadAI() }
         if isSettingUp { tab = .home }
         if isSettingUp && page == .settings { onFinish() }
     }
@@ -269,6 +281,7 @@ final class AppModel {
         if let last = UserDefaults.standard.string(forKey: "lastPerson"), last != person { try await forgetAI() }
         UserDefaults.standard.set(person, forKey: "lastPerson")
         _ = try await account.refreshPlan()
+        if local.state == .ready, hub.connection == nil { _ = try await hub.connectNimble(); onConnected() }
         moveOn()
     }
 
@@ -412,6 +425,57 @@ final class AppModel {
         }
     }
 
+    // MARK: Nimble's own AI
+
+    /// The website's Download button opens Nimble here. Without an account yet, it waits until setup gets there.
+    func openedFromWebsite() {
+        wantsAI = true
+        read()
+        guard !email.isEmpty else { return moveOn() }
+        if nextPage() == .settings { go(to: .settings); tab = .ai } else { moveOn() }
+        if page == .connect || page == .settings { downloadAI() }
+    }
+
+    func downloadAI() {
+        wantsAI = false
+        problem = ""
+        local.start()
+        if local.isBusy { Preferences.shared.hasAnsweredAI = true }
+    }
+
+    func skipAI() { Preferences.shared.hasAnsweredAI = true; moveOn() }
+
+    /// What to say to someone whose request needs the AI before it has arrived.
+    var aiWait: String? {
+        switch local.state {
+        case .downloading: "Your AI is \(local.percent)% downloaded"
+        case .checking: "Your AI is almost ready"
+        case .paused: "Your AI’s download is paused"
+        case .missing, .ready: nil
+        }
+    }
+
+    /// Stays out of the way: whatever page they are on, they stay there.
+    func useLocal() {
+        Task {
+            do {
+                _ = try await hub.connectNimble()
+                onConnected()
+                read()
+            } catch { problem = (error as? LocalizedError)?.errorDescription ?? "Nimble’s AI couldn’t be turned on." }
+        }
+    }
+
+    func removeLocal() {
+        run { [self] in
+            if connection?.provider == .nimble { _ = try await hub.disconnect(); onConnected() }
+            await hub.local.stop()
+            try local.remove()
+            read()
+            note = "Removed. You have \(ModelFit.size(local.total)) back."
+        }
+    }
+
     // MARK: AI
 
     func connectChatGPT() {
@@ -419,6 +483,18 @@ final class AppModel {
             _ = try await hub.connectChatGPT()
             NSApplication.shared.activate()
             try await afterConnect()
+        }
+    }
+
+    /// ChatGPT beside Nimble's own AI, which keeps doing everything it can.
+    var hasChatGPT: Bool { connection?.provider == .chatGPT || hasHelper }
+    var hasHelper: Bool { _ = connection; return hub.helper != nil }
+
+    func dropHelper() {
+        run { [self] in
+            let isConfirmed = try await hub.dropHelper()
+            read()
+            note = isConfirmed ? "Disconnected." : Self.removeByHand
         }
     }
 

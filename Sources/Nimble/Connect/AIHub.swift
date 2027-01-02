@@ -6,6 +6,7 @@ actor AIHub {
     private let vault: Vault
     let chatGPT: ChatGPTAccount
     let claude = ClaudeCode()
+    let local = LocalAI()
 
     init(vault: Vault = .main) {
         self.vault = vault
@@ -16,6 +17,9 @@ actor AIHub {
         let saved = try? vault.value(.connection, as: AIConnection.self) // Kept beside the key, so no other app can redirect it.
         return saved?.provider == .claudeCode && !isDeveloper ? nil : saved
     }
+
+    /// ChatGPT, for when Nimble's own AI gets stuck. Only there when the person connected it for that.
+    nonisolated var helper: AIConnection? { connection?.provider == .nimble ? try? vault.value(.helper, as: AIConnection.self) : nil }
 
     // MARK: Developer mode
 
@@ -44,6 +48,21 @@ actor AIHub {
         return try save(.init(provider: .claudeCode, base: base, model: model))
     }
 
+    /// Nothing to sign in to. The files are already on this Mac.
+    func connectNimble() async throws -> AIConnection {
+        guard ModelStore.isReady, let base = AIProvider.nimble.defaultBase else { throw AIProblem.localMissing }
+        if let old = connection, old.provider == .chatGPT { try vault.save(value: old, as: .helper) } // Stays, for when Nimble's own AI gets stuck.
+        try vault.remove(.aiKey)
+        return try save(.init(provider: .nimble, base: base, model: ModelStore.name))
+    }
+
+    /// Where to send a request right now, and the key for it. Starts Nimble's own AI when that is the one in use.
+    func route(_ connection: AIConnection) async throws -> (connection: AIConnection, secret: String) {
+        guard connection.provider == .nimble else { return (connection, try await secret(for: connection)) }
+        let line = try await local.ready()
+        return (AIConnection(provider: .nimble, base: line.base, model: connection.model), line.key)
+    }
+
     func secret(for connection: AIConnection) async throws -> String {
         if connection.provider == .chatGPT { return try await chatGPT.accessToken() }
         if connection.provider == .claudeCode { return "" }
@@ -66,6 +85,11 @@ actor AIHub {
         guard let base = AIProvider.chatGPT.defaultBase else { throw AIProblem.notConnected }
         let found = try await models(.chatGPT, base: base, secret: try await chatGPT.accessToken())
         guard let choice = AIProvider.chatGPT.pickModel(from: found) else { throw AIProblem.planNotEligible }
+        if connection?.provider == .nimble { // Nimble's own AI stays first.
+            let helper = AIConnection(provider: .chatGPT, base: base, model: choice)
+            try vault.save(value: helper, as: .helper)
+            return helper
+        }
         try vault.remove(.aiKey)
         return try save(.init(provider: .chatGPT, base: base, model: choice))
     }
@@ -73,6 +97,7 @@ actor AIHub {
     func models() async throws -> [AIModel] {
         guard let connection else { throw AIProblem.notConnected }
         if connection.provider == .claudeCode { return ClaudeCode.models }
+        if connection.provider == .nimble { return [AIModel(id: ModelStore.name, name: ModelStore.name)] }
         return try await models(connection.provider, base: connection.base, secret: try await secret(for: connection))
     }
 
@@ -82,9 +107,17 @@ actor AIHub {
     }
 
     /// Returns false when ChatGPT couldn't confirm the sign-out.
+    func dropHelper() async throws -> Bool {
+        try vault.remove(.helper)
+        return try await chatGPT.signOut()
+    }
+
+    /// Returns false when ChatGPT couldn't confirm the sign-out.
     func disconnect() async throws -> Bool {
         await claude.stop()
+        await local.stop()
         try vault.remove(.connection)
+        try vault.remove(.helper)
         try vault.remove(.aiKey)
         return try await chatGPT.signOut()
     }

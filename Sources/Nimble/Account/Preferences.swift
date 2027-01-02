@@ -37,6 +37,8 @@ final class Preferences {
     var hasSounds: Bool { didSet { store.set(hasSounds, forKey: "sounds") } }
     /// Whether they have answered if Nimble should open with the Mac.
     var hasStartUp: Bool { didSet { store.set(hasStartUp, forKey: "hasStartUp") } }
+    /// Whether they picked an AI, or said "not now".
+    var hasAnsweredAI: Bool { didSet { store.set(hasAnsweredAI, forKey: "hasAnsweredAI") } }
     /// Whether they have been told to say the name while music plays.
     var hasSeenSoundTip: Bool { didSet { store.set(hasSeenSoundTip, forKey: "hasSeenSoundTip") } }
     var hasWon: Bool { didSet { store.set(hasWon, forKey: "hasWon") } }
@@ -65,6 +67,7 @@ final class Preferences {
         ignoresOwnSound = store.object(forKey: "ignoresOwnSound") as? Bool ?? true
         hasSounds = store.object(forKey: "sounds") as? Bool ?? true
         hasStartUp = store.bool(forKey: "hasStartUp")
+        hasAnsweredAI = store.bool(forKey: "hasAnsweredAI")
         hasSeenSoundTip = store.bool(forKey: "hasSeenSoundTip")
         hasWon = store.bool(forKey: "hasWon")
         commandsDone = store.integer(forKey: "commandsDone")

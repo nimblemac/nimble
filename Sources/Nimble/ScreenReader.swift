@@ -10,6 +10,9 @@ struct ScreenElement {
     /// Text beside a control that has no name of its own, such as "Adults" beside a plus button.
     var near = ""
     var value = ""
+    /// A password or card box. Its contents are never kept, only whether there are any.
+    var isPrivate = false
+    var isEmpty = false
 }
 
 struct ScreenSnapshot {
@@ -48,7 +51,18 @@ enum ScreenReader {
         // Electron apps and Chromium browsers hide their contents until asked.
         AXUIElementSetAttributeValue(root, "AXManualAccessibility" as CFString, kCFBooleanTrue)
         if isBrowser(app) { AXUIElementSetAttributeValue(root, "AXEnhancedUserInterface" as CFString, kCFBooleanTrue) }
-        return element(root, kAXFocusedWindowAttribute) ?? element(root, kAXMainWindowAttribute)
+        let focused = element(root, kAXFocusedWindowAttribute) ?? element(root, kAXMainWindowAttribute)
+        // Chrome's preview card for a tab counts as a window, and has no page in it.
+        guard isBrowser(app), let width = focused.flatMap(frame)?.width, width < smallestBrowser else { return focused }
+        let all = element(root, kAXMainWindowAttribute).map { [$0] } ?? []
+        return (all + windows(root)).first { (frame(of: $0)?.width ?? 0) >= smallestBrowser } ?? focused
+    }
+
+    private static let smallestBrowser = 400.0
+    private static func windows(_ root: AXUIElement) -> [AXUIElement] {
+        var value: CFTypeRef?
+        AXUIElementCopyAttributeValue(root, kAXWindowsAttribute as CFString, &value)
+        return value as? [AXUIElement] ?? []
     }
 
     static func isBrowser(_ app: NSRunningApplication) -> Bool { app.bundleIdentifier.map(browsers.contains) ?? false }
@@ -67,6 +81,14 @@ enum ScreenReader {
         return read(from: [page, window].compactMap { $0 }, within: frame(of: window), skippingTabs: true)
     }
 
+    // MARK: Apple menu
+
+    /// "Restart…" is found as "Restart". Only the Apple menu is looked at, and nothing is opened.
+    static func appleMenuItem(_ name: String, of app: NSRunningApplication) -> AXUIElement? {
+        guard let bar = element(AXUIElementCreateApplication(app.processIdentifier), kAXMenuBarAttribute), let apple = children(bar).first, let menu = children(apple).first else { return nil }
+        return children(menu).first { (read($0)[1] as? String ?? "").hasPrefix(name) }
+    }
+
     // MARK: Tabs
 
     /// The front tab's own button, which stays the same while pages change inside it.
@@ -76,6 +98,11 @@ enum ScreenReader {
             AXUIElementCopyAttributeValue(node, kAXValueAttribute as CFString, &value)
             return (value as? NSNumber)?.boolValue == true
         }
+    }
+
+    static func title(of node: AXUIElement) -> String {
+        let values = read(node)
+        return [1, 2].compactMap { values[$0] as? String }.joined(separator: " ")
     }
 
     static func tabs(of app: NSRunningApplication) -> [AXUIElement] {
@@ -110,6 +137,21 @@ enum ScreenReader {
             }
         }
         return nil
+    }
+
+    struct PageNode { let ref: AXUIElement; let item: GmailPage.Item }
+
+    /// Everything on the page in reading order, also what is scrolled out of sight.
+    static func nodes(of app: NSRunningApplication) -> [PageNode] {
+        guard let root = window(of: app).flatMap(webPage) else { return [] }
+        var stack = [(root, 0)], all: [PageNode] = []
+        while let (node, depth) = stack.popLast(), all.count < maxNodes {
+            let values = read(node), role = values[0] as? String ?? ""
+            let label = firstText(values, role == "AXStaticText" ? [8, 1, 2] : [1, 2, 6, 7, 8]) ?? (["AXHeading", "AXLink", "AXButton"].contains(role) ? innerText(node) : "")
+            all.append(.init(ref: node, item: .init(role, label, depth)))
+            stack.append(contentsOf: (values[5] as? [AXUIElement] ?? []).reversed().map { ($0, depth + 1) })
+        }
+        return all
     }
 
     static func pageAddress(of app: NSRunningApplication) -> URL? { window(of: app).flatMap(webPage).flatMap(address) }
@@ -163,8 +205,10 @@ enum ScreenReader {
                 }
                 guard actionable.contains(role) || (maybeClickable.contains(role) && isClickable(node)) else { continue }
                 let label = firstText(values, [1, 2, 6, 7]) ?? innerText(node)
+                let isHidden = boxes.contains(role) && isPrivate(node, label)
                 result.controls.append(.init(ref: node, role: role, label: label, frame: .init(origin: origin, size: size),
-                                             value: value(of: node, role, label, values)))
+                                             value: isHidden ? "" : value(of: node, role, label, values),
+                                             isPrivate: isHidden, isEmpty: isHidden && firstText(values, [8]) == nil))
             }
         }
         result.controls = result.controls.map { control in
@@ -192,8 +236,12 @@ enum ScreenReader {
             guard let parent = element(node, kAXParentAttribute) else { break }
             node = parent
         }
-        return nil
+        // Some pages draw their own buttons. The words on them still say what they do.
+        let values = read(found), label = firstText(values, [1, 2, 6, 7]) ?? innerText(found)
+        guard !label.isEmpty, label.count <= longestButtonName else { return nil }
+        return ScreenElement(ref: found, role: values[0] as? String ?? "", label: label, frame: frame(of: found) ?? .zero)
     }
+    private static let longestButtonName = 40
 
     static func frame(of element: AXUIElement) -> CGRect? {
         let values = read(element)
@@ -204,6 +252,8 @@ enum ScreenReader {
     private static func children(_ node: AXUIElement) -> [AXUIElement] { read(node)[5] as? [AXUIElement] ?? [] }
 
     private static let valueRoles: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox", "AXPopUpButton", "AXCheckBox", "AXRadioButton", "AXSlider"]
+
+    private static let boxes: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox"]
 
     /// Current contents, except anything private.
     private static func value(of node: AXUIElement, _ role: String, _ label: String, _ values: [Any]) -> String {
@@ -217,6 +267,9 @@ enum ScreenReader {
         AXUIElementCopyAttributeValue(node, kAXSubroleAttribute as CFString, &subrole)
         return subrole as? String == kAXSecureTextFieldSubrole || PrivateFields.contains(label)
     }
+
+    /// Only what is written in a box, without the name of the box.
+    static func written(in box: AXUIElement) -> String { read(box)[8] as? String ?? "" }
 
     static func currentValue(_ node: AXUIElement) -> String {
         let values = read(node)
@@ -233,6 +286,17 @@ enum ScreenReader {
         guard let field = element(AXUIElementCreateApplication(app.processIdentifier), kAXFocusedUIElementAttribute) else { return nil }
         let values = read(field)
         return (field, values[0] as? String ?? "", [1, 2, 6].compactMap { values[$0] as? String }.joined(separator: " "))
+    }
+
+    /// True for anything inside a web page, false for the browser's own controls.
+    static func isOnPage(_ node: AXUIElement) -> Bool {
+        var next: AXUIElement? = node
+        for _ in 0..<60 {
+            guard let current = next else { return false }
+            if read(current)[0] as? String == "AXWebArea" { return true }
+            next = element(current, kAXParentAttribute)
+        }
+        return true
     }
 
     private static func isClickable(_ node: AXUIElement) -> Bool {

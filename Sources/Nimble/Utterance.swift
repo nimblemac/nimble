@@ -11,6 +11,9 @@ final class Utterance {
 
     private let analyzer: SpeechAnalyzer
     private var settled = ""
+    /// Other ways the same sounds could be written, the likeliest first. They come with the text, so they cost no time.
+    private(set) var guesses: [String] = []
+    private static let guessesKept = 24
     private var reading: Task<Void, Error>?
 
     /// The Mac's speech helper can stop just as it's needed. A second try starts a new one.
@@ -54,7 +57,12 @@ final class Utterance {
 
     private func receive(_ result: SpeechTranscriber.Result) {
         let text = settled + String(result.text.characters)
-        if result.isFinal { settled = text }
+        if result.isFinal {
+            let others = result.alternatives.dropFirst().map { String($0.characters) }
+            // One part changed at a time keeps the list short.
+            guesses = Array((guesses.map { $0 + String(result.text.characters) } + others.map { settled + $0 }).prefix(Self.guessesKept))
+            settled = text
+        }
         onText?(text.trimmingCharacters(in: .whitespaces))
     }
 

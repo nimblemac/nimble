@@ -12,6 +12,8 @@ const SOFTEST = 0.8;
 const SLOW_FRAME = 1 / 40; // Seconds. Slower than this on average, and the picture gets a little softer.
 const FRAMES_PER_CHECK = 40;
 const SHINE_TIME = 1600;
+// The light version, for the website: the page has to scroll smoothly next to it.
+const LIGHT = { sharpness: 1.25, detail: 0.5, frameGap: 1000 / 31, seeThrough: 0.5, scrollRest: 140 };
 
 const corner = (i) => new Vector3(...CORNERS[i], 0);
 const toward = (from, to, distance) => from.clone().add(to.clone().sub(from).setLength(distance));
@@ -54,8 +56,8 @@ export function studio(renderer) {
 }
 
 /** White at every edge, so the picture melts into the page. `center` is where the N sits, from 0 at the top to 1. */
-function glow(center) {
-  return painted(1024, 1024, (paint, size) => {
+function glow(center, across = 1024) {
+  return painted(across, across, (paint, size) => {
     paint.fillStyle = '#ffffff';
     paint.fillRect(0, 0, size, size);
     for (const [x, y, reach, color] of [[0.5, center, 0.5, '104,204,172'], [0.42, center - 0.05, 0.34, '150,240,208'], [0.58, center + 0.04, 0.34, '70,196,158'], [0.5, center, 0.2, '64,214,166']]) {
@@ -115,16 +117,17 @@ export function buildMark(detail) {
  * Draws the N and keeps it turning slowly while it is on screen.
  * `place()` says where it goes: the middle, from 0 at the top to 1, and its height as a part of the canvas.
  */
-export function startGlass(canvas, { isCalm, place, isShining = false }) {
+export function startGlass(canvas, { isCalm, place, isShining = false, isLight = false }) {
   const isPhone = matchMedia('(pointer: coarse)').matches;
-  let sharpness = isPhone ? Math.min(devicePixelRatio, SHARPEST_ON_PHONE) : SHARPEST; // Drawn larger than needed on older screens, so edges stay clean.
+  let sharpness = isLight ? Math.min(devicePixelRatio, LIGHT.sharpness) : isPhone ? Math.min(devicePixelRatio, SHARPEST_ON_PHONE) : SHARPEST; // Drawn larger than needed on older screens, so edges stay clean.
   const renderer = new WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.toneMapping = NeutralToneMapping;
   renderer.setClearColor(0xffffff);
+  if (isLight) renderer.transmissionResolutionScale = LIGHT.seeThrough;
   const scene = new Scene();
   const camera = new PerspectiveCamera(FIELD_OF_VIEW, 1, 0.1, 60);
   scene.environment = studio(renderer);
-  const { mark, dot } = buildMark(isPhone ? 0.6 : 1);
+  const { mark, dot } = buildMark(isLight ? LIGHT.detail : isPhone ? 0.6 : 1);
   scene.add(mark);
 
   let [look, eased] = [{ x: 0, y: 0 }, { x: 0, y: 0 }];
@@ -132,6 +135,8 @@ export function startGlass(canvas, { isCalm, place, isShining = false }) {
   let pace = { frames: 0, seconds: 0 };
   let shown = '';
   let begun = 0;
+  let litAt = null;
+  let lastScroll = -Infinity;
 
   const pose = (now) => {
     // Starts in the same pose as the still picture, so nobody sees the change.
@@ -158,8 +163,11 @@ export function startGlass(canvas, { isCalm, place, isShining = false }) {
     camera.position.z = tall / 2 / Math.tan((FIELD_OF_VIEW * Math.PI) / 360);
     camera.setViewOffset(width, height, 0, (0.5 - middle) * height, width, height); // Moves the picture without tilting the N.
     camera.updateProjectionMatrix();
-    scene.background?.dispose();
-    scene.background = glow(middle);
+    if (litAt !== middle) {
+      scene.background?.dispose();
+      scene.background = glow(middle, isLight ? 512 : 1024);
+      litAt = middle;
+    }
     pose(before);
   };
   /** A slow computer gets a slightly softer picture instead of a jerky one. */
@@ -173,9 +181,14 @@ export function startGlass(canvas, { isCalm, place, isShining = false }) {
     fit();
   };
   const tick = (now) => {
+    // Fewer pictures a second, and none while the page moves. Nobody sees it on something this slow.
+    if (isLight && (now - before < LIGHT.frameGap || now - lastScroll < LIGHT.scrollRest)) {
+      frame = isVisible ? requestAnimationFrame(tick) : 0;
+      return;
+    }
     const gap = (now - before) / 1000;
     before = now;
-    if (gap < 0.25) keepPace(gap);
+    if (!isLight && gap < 0.25) keepPace(gap);
     eased = { x: eased.x + (look.x - eased.x) * 0.045, y: eased.y + (look.y - eased.y) * 0.045 };
     pose(now);
     frame = isVisible ? requestAnimationFrame(tick) : 0;
@@ -188,6 +201,7 @@ export function startGlass(canvas, { isCalm, place, isShining = false }) {
   begun = performance.now();
   before = begun;
   if (!isPhone) addEventListener('pointermove', (event) => { look = { x: event.clientX / innerWidth - 0.5, y: event.clientY / innerHeight - 0.5 }; }, { passive: true });
+  if (isLight) addEventListener('scroll', () => { lastScroll = performance.now(); }, { passive: true });
   const watch = () => { if (isVisible && !document.hidden && !frame) { before = performance.now(); frame = requestAnimationFrame(tick); } };
   document.addEventListener('visibilitychange', watch);
   new IntersectionObserver(([entry]) => { isVisible = entry.isIntersecting; watch(); }).observe(canvas);

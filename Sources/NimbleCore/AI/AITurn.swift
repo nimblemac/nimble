@@ -4,6 +4,8 @@ import Foundation
 public enum AITurn: Equatable, Sendable {
     case person(String, picture: Data?)
     case ai(String)
+
+    public var hasPicture: Bool { if case .person(_, .some) = self { true } else { false } }
 }
 
 public struct AIAnswer: Equatable, Sendable {

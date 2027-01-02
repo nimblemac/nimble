@@ -14,6 +14,7 @@ struct TopBar: View {
                 Text("nimble").font(Brand.font(21, weight: 560, width: 112)).tracking(-0.9)
             }.accessibilityElement(children: .ignore).accessibilityLabel("Nimble")
             Spacer()
+            DownloadPill(model: model)
             if model.page == .settings {
                 Button { model.isMenuOpen.toggle() } label: {
                     ZStack { // The three lines turn into a cross while the menu is open.

@@ -9,7 +9,7 @@ public enum AIReader {
         switch provider {
         case .claude: return try claude(data)
         case .chatGPT, .openAI: return try stream(data, provider)
-        case .gemini, .custom: return try chat(data)
+        case .gemini, .custom, .nimble: return try chat(data)
         case .claudeCode: throw AIProblem.notConnected
         }
     }

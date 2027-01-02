@@ -54,6 +54,7 @@ public struct AIPlan: Equatable, Sendable {
         case "wait": return .wait
         case "open_app" where !text.isEmpty: return .openApp(text)
         case "open_url" where text.hasPrefix("https://") || text.hasPrefix("http://"): return .openURL(text)
+        case "open_url": if let address = WebAddress.read(text) { return .openURL(address) }
         case "search_web" where !text.isEmpty: return .searchWeb(text)
         case "type" where !text.isEmpty: return .type(text)
         case "press" where !text.isEmpty: return .press(KeyCombo(text.lowercased(), Set(action.modifiers ?? [])))

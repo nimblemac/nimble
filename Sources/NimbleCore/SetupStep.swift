@@ -1,10 +1,12 @@
-/// The order of getting started: see it work once, a few quick questions, an account, then 10 free commands. The plan and the AI come after those.
+/// The order of getting started: see it work once, a few quick questions, an account, the AI's download, then 10 free commands. The plan comes after those.
 public enum SetupStep: Equatable, Sendable {
     case welcome, goal, source, work, textSize, signUp, microphone, practice, control, startUp, plan, connect, pictures, ready, done
 
     public struct Facts: Sendable {
         public var hasStarted = false, hasGoal = false, hasSource = false, hasWork = false, hasTextSize = false, hasTried = false, hasUsedFree = false, hasStartUp = false
         public var hasAccount = false, hasPlan = false, hasAI = false, hasFinished = false
+        /// They started the download, connected another AI or said "not now". Before there is a plan, that is enough.
+        public var hasAnsweredAI = false
         /// They had an account on this Mac before, so they only logged out.
         public var knowsNimble = false
         public var canHear = false, canClick = false, canSee = false
@@ -31,6 +33,7 @@ public enum SetupStep: Equatable, Sendable {
         if !facts.hasTried && !facts.hasPlan { return .practice }
         if !facts.canClick { return .control }
         if !facts.hasStartUp && !facts.hasFinished { return .startUp }
+        if !facts.hasPlan && !facts.hasAI && !facts.hasAnsweredAI && !facts.hasFinished { return .connect } // It can arrive while they try the free commands.
         if !facts.hasPlan { return facts.hasUsedFree ? .plan : .done } // Home first. The card only after the free commands.
         if !facts.hasAI { return .connect }
         if !facts.canSee { return .pictures } // Only the AI ever needs pictures.
@@ -38,8 +41,8 @@ public enum SetupStep: Equatable, Sendable {
     }
 
     /// The line at the top fills up twice: once on the way to the free commands, once after the plan has started.
-    private static let toHome: [SetupStep] = [.microphone, .practice, .goal, .source, .work, .textSize, .signUp, .control, .startUp]
-    private static let afterPlan: [SetupStep] = [.connect, .pictures, .ready]
+    private static let toHome: [SetupStep] = [.microphone, .practice, .goal, .source, .work, .textSize, .signUp, .control, .startUp, .connect]
+    private static let afterPlan: [SetupStep] = [.pictures, .ready]
 
     /// How far along the line at the top is. Nil hides it. Getting here already counts as the first part.
     public var progress: Double? {

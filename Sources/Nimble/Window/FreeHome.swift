@@ -13,10 +13,11 @@ struct FreeHome: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 30) {
                     TryCard(controller: controller, left: left).rises()
+                    DownloadCard(model: model).rises(1)
                     Message(model: model)
                     VStack(alignment: .leading, spacing: 16) {
                         Text("More to say").font(Brand.title).tracking(-1).accessibilityAddTraits(.isHeader).rises(1)
-                        IdeaList(narrowest: 220, withAI: "Later, with your AI")
+                        IdeaList(narrowest: 220, withAI: "Later, with AI")
                     }
                 }.frame(maxWidth: 900).frame(maxWidth: .infinity).padding(.horizontal, 40).padding(.top, 20).padding(.bottom, 40)
             }.scrollBounceBehavior(.basedOnSize).padding(.top, TopBar.height)

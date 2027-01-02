@@ -11,6 +11,9 @@ final class PhraseRouter {
     /// How much longer to wait for more words. Nil means it is complete, so it runs at once.
     var patience: (String) -> Duration? = { _ in nil }
 
+    /// Turns misheard words into what was meant, or gives them back as they are.
+    var understand: (_ heard: String, _ guesses: [String]) -> String = { heard, _ in heard }
+
     /// Called while waiting for more words, so slow work can start early.
     var onLikely: (String) -> Void = { _ in }
     var onMoreWords: () -> Void = {}
@@ -52,16 +55,17 @@ final class PhraseRouter {
 
     private func ended(_ latest: String) {
         waiting?.cancel()
-        let all = buffer.text(with: latest)
+        let all = buffer.text(with: latest), guesses = listener.guesses.map { CallByName.withoutName(buffer.text(with: $0)) }
         buffer = PhraseBuffer()
         if listener.isMacPlaying {
             startOver()
-            guard let request = CallByName.request(in: all), !request.isEmpty else { return }
+            guard let said = CallByName.request(in: all), !said.isEmpty else { return }
+            let request = understand(said, [])
             onHeard?(request)
             onPhrase?(request)
             return
         }
-        let text = CallByName.withoutName(all)
+        let text = understand(CallByName.withoutName(all), guesses)
         guard !text.isEmpty else { return startOver() }
         onHeard?(text)
         guard let extraTime = patience(text) else { startOver(); onPhrase?(text); return }
@@ -74,7 +78,7 @@ final class PhraseRouter {
             let better = await again
             guard !Task.isCancelled else { return } // They carried on talking.
             startOver()
-            onPhrase?(better ?? text)
+            onPhrase?(better.map { understand($0, []) } ?? text)
         }
     }
 
@@ -83,10 +87,11 @@ final class PhraseRouter {
         #if NIMBLE_TOOLS
         onOverheard?(all)
         #endif
-        guard let request = CallByName.request(in: all), !request.isEmpty else {
+        guard let said = CallByName.request(in: all), !said.isEmpty else {
             if all.split(separator: " ").count > Self.longestListen { listener.cutSentence() }
             return
         }
+        let request = understand(said, [])
         guard request != called else { return }
         called = request
         waiting?.cancel()

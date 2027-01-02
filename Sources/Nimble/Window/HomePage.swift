@@ -41,6 +41,7 @@ private struct CalmHome: View {
                     }.buttonStyle(.plain).foregroundStyle(Brand.accent).help("Another idea").accessibilityLabel("Another idea")
                 }.padding(.top, 14)
                 ListenButton(controller: controller).padding(.top, 22)
+                DownloadCard(model: model).frame(maxWidth: 520).padding(.top, 22)
                 DaysLeft(model: model).frame(height: 44).padding(.top, 14)
             }.padding(.horizontal, 40).padding(.bottom, 20)
             Message(model: model).padding(.bottom, 4)
